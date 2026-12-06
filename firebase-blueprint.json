@@ -1,0 +1,193 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "User account profile with role-based access control and subscription status.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Firebase Auth UID" },
+        "username": { "type": "string" },
+        "email": { "type": "string", "format": "email" },
+        "role": {
+          "type": "string",
+          "enum": ["individual", "health_official", "ngo", "researcher"],
+          "description": "Account access tier; predictive SEIRD access requires health_official, ngo, or researcher."
+        },
+        "organization": { "type": "string", "description": "Hospital, ministry, NGO, or research institution" },
+        "credential_id": { "type": "string", "description": "Institutional or professional identifier" },
+        "is_admin": { "type": "boolean" },
+        "staff_verified": { "type": "boolean", "description": "Admin-verified healthcare or institutional staff status required to submit facility updates" },
+        "institutional_verified": { "type": "boolean", "description": "Admin-approved institutional status required to access Sentinel Predict and SEIRD modeling" },
+        "subscription_expiry": { "type": ["string", "null"], "format": "date-time" },
+        "activated_key_id": { "type": "string" },
+        "created_at": { "type": "string", "format": "date-time" },
+        "updated_at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "username", "email", "role", "is_admin", "created_at"]
+    },
+    "SimulationRun": {
+      "title": "SimulationRun",
+      "description": "Saved SEIRD compartmental outbreak simulation run restricted to official/NGO/researcher roles.",
+      "type": "object",
+      "properties": {
+        "owner": { "type": "string" },
+        "location": { "type": "string" },
+        "disease": { "type": "string" },
+        "population": { "type": "number" },
+        "initial_infected": { "type": "number" },
+        "initial_exposed": { "type": "number" },
+        "days": { "type": "number" },
+        "beta": { "type": "number" },
+        "gamma": { "type": "number" },
+        "sigma": { "type": "number" },
+        "mu": { "type": "number" },
+        "vaccination_rate": { "type": "number" },
+        "weather_amplitude": { "type": "number" },
+        "campus_area_m2": { "type": ["number", "null"] },
+        "density_modifier": { "type": ["number", "null"] },
+        "effective_beta": { "type": ["number", "null"] },
+        "method": { "type": "string", "enum": ["rk4", "euler"] },
+        "r0": { "type": ["number", "null"] },
+        "peak_infected": { "type": ["number", "null"] },
+        "total_deaths": { "type": ["number", "null"] },
+        "results_json": { "type": "object" },
+        "created_at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["owner", "location", "disease", "population", "days", "method", "created_at"]
+    },
+    "HealthRecord": {
+      "title": "HealthRecord",
+      "description": "Personal E-Health vitals log, symptom triage assessment, medication schedule, or wellness check-in.",
+      "type": "object",
+      "properties": {
+        "user_id": { "type": "string" },
+        "record_type": { "type": "string", "enum": ["vitals", "triage", "medication", "wellness"] },
+        "title": { "type": "string" },
+        "summary": { "type": "string" },
+        "data": { "type": "object" },
+        "created_at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["user_id", "record_type", "title", "created_at"]
+    },
+    "ProductKey": {
+      "title": "ProductKey",
+      "description": "Redeemable membership activation license key.",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string" },
+        "price_zmw": { "type": "number" },
+        "duration_days": { "type": "number" },
+        "is_used": { "type": "boolean" },
+        "used_by": { "type": ["string", "null"] },
+        "used_at": { "type": ["string", "null"] },
+        "note": { "type": "string" },
+        "created_at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["code", "duration_days", "is_used", "created_at"]
+    },
+    "MockPayment": {
+      "title": "MockPayment",
+      "description": "Subscription checkout record.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "userEmail": { "type": "string" },
+        "plan": { "type": "string" },
+        "amount": { "type": "string" },
+        "provider": { "type": "string" },
+        "reference": { "type": "string" },
+        "status": { "type": "string" },
+        "created_at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "plan", "status", "created_at"]
+    },
+    "SupportThread": {
+      "title": "SupportThread",
+      "description": "Customer or institutional support ticket thread.",
+      "type": "object",
+      "properties": {
+        "user_id": { "type": "string" },
+        "user_email": { "type": "string" },
+        "subject": { "type": "string" },
+        "category": { "type": "string" },
+        "status": { "type": "string", "enum": ["open", "closed", "resolved"] },
+        "created_at": { "type": "string", "format": "date-time" },
+        "updated_at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["user_id", "subject", "status", "created_at"]
+    },
+    "SupportMessage": {
+      "title": "SupportMessage",
+      "description": "Reply message inside a support thread.",
+      "type": "object",
+      "properties": {
+        "thread_id": { "type": "string" },
+        "sender": { "type": "string" },
+        "sender_email": { "type": "string" },
+        "body": { "type": "string" },
+        "created_at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["thread_id", "sender", "body", "created_at"]
+    },
+    "FacilityVerification": {
+      "title": "FacilityVerification",
+      "description": "Facility status update submitted by an admin-verified staff member and awaiting admin approval.",
+      "type": "object",
+      "properties": {
+        "facility_id": { "type": "string", "maxLength": 120 },
+        "facility_name": { "type": "string", "maxLength": 160 },
+        "province": { "type": "string", "maxLength": 80 },
+        "submitted_by": { "type": "string" },
+        "staff_name": { "type": "string", "maxLength": 120 },
+        "staff_role": { "type": "string", "maxLength": 80 },
+        "organization": { "type": "string", "maxLength": 140 },
+        "credential_id": { "type": "string", "maxLength": 80 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "hours": { "type": "string", "maxLength": 100 },
+        "beds": { "type": "string", "maxLength": 20 },
+        "emergency24h": { "type": "boolean" },
+        "notes": { "type": "string", "maxLength": 400 },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "reviewed_by": { "type": ["string", "null"] },
+        "reviewed_at": { "type": ["string", "null"], "format": "date-time" },
+        "review_note": { "type": "string", "maxLength": 300 },
+        "created_at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["facility_id", "facility_name", "submitted_by", "staff_name", "staff_role", "hours", "emergency24h", "status", "created_at"]
+    }
+  },
+  "firestore": {
+    "/profiles/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "User profile document keyed by Firebase Auth UID."
+    },
+    "/facility_verifications/{verificationId}": {
+      "schema": { "$ref": "#/entities/FacilityVerification" },
+      "description": "Staff-submitted facility updates pending or approved by an admin."
+    },
+    "/simulation_runs/{runId}": {
+      "schema": { "$ref": "#/entities/SimulationRun" },
+      "description": "Saved SEIRD outbreak simulations for health officials, NGOs, and researchers."
+    },
+    "/health_records/{recordId}": {
+      "schema": { "$ref": "#/entities/HealthRecord" },
+      "description": "Personal E-Health vitals, triage assessments, medications, and wellness check-ins."
+    },
+    "/product_keys/{keyId}": {
+      "schema": { "$ref": "#/entities/ProductKey" },
+      "description": "License keys for ad-free membership and institutional subscriptions."
+    },
+    "/mock_payments/{paymentId}": {
+      "schema": { "$ref": "#/entities/MockPayment" },
+      "description": "Billing transaction records."
+    },
+    "/support_threads/{threadId}": {
+      "schema": { "$ref": "#/entities/SupportThread" },
+      "description": "Support ticket threads."
+    },
+    "/support_messages/{msgId}": {
+      "schema": { "$ref": "#/entities/SupportMessage" },
+      "description": "Support ticket messages."
+    }
+  }
+}

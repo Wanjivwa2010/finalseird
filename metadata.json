@@ -1,0 +1,6 @@
+{
+  "name": "Sentinel SEIRD Simulator",
+  "description": "A SEIRD epidemic simulator for schools and communities with location pinning, spatial geodesic area calculation, simulation controls, historical runs, and analysis tools.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,34 @@
+[build]
+  command = "npm run build:client"
+  publish = "dist"
+  functions = "netlify/functions"
+
+[[redirects]]
+  from = "/api/health"
+  to = "/.netlify/functions/health"
+  status = 200
+
+[[redirects]]
+  from = "/api/ai/chat"
+  to = "/.netlify/functions/ai-chat"
+  status = 200
+
+[[redirects]]
+  from = "/api/ai/doctor"
+  to = "/.netlify/functions/ai-doctor"
+  status = 200
+
+[[redirects]]
+  from = "/api/billing/checkout"
+  to = "/.netlify/functions/billing-checkout"
+  status = 200
+
+[[redirects]]
+  from = "/api/billing/momo-initiate"
+  to = "/.netlify/functions/momo-initiate"
+  status = 200
+
+[[redirects]]
+  from = "/*"
+  to = "/index.html"
+  status = 200

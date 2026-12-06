@@ -1,0 +1,12 @@
+{
+  "projectId": "sentinel-seird",
+  "appId": "1:655757778506:web:5cceda5dc1aea1d52550b3",
+  "apiKey": "AIzaSyDL9UvpWIHZhEIR-GfYOZfG0CgCx-ILtoU",
+  "authDomain": "sentinel-seird.firebaseapp.com",
+  "firestoreDatabaseId": "ai-studio-seird3-ec9e1b67-e2f1-4f87-93a9-ec3f2232859e",
+  "storageBucket": "sentinel-seird.firebasestorage.app",
+  "messagingSenderId": "655757778506",
+  "measurementId": "G-BJFF7ZWBY5",
+  "oAuthClientId": "655757778506-q0hs93thc6qf1ti9dc45otjbku8p2sa0.apps.googleusercontent.com",
+  "recaptchaSiteKey": ""
+}
