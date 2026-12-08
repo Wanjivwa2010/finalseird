@@ -1,0 +1,24 @@
+User-agent: *
+Allow: /
+Allow: /doctor
+Allow: /services
+Allow: /hospitals
+Allow: /remedies
+Allow: /media
+Allow: /about
+Allow: /terms
+Allow: /signup/staff
+
+Disallow: /api/
+Disallow: /admin
+Disallow: /profile
+Disallow: /subscribe
+Disallow: /redeem
+Disallow: /support
+Disallow: /institutional
+Disallow: /predict
+Disallow: /simulate
+Disallow: /map
+Disallow: /history
+
+Sitemap: https://sentinelhealth.vercel.app/sitemap.xml

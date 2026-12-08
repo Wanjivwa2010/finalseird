@@ -4,6 +4,7 @@ import { MotionConfig, AnimatePresence } from 'framer-motion'
 import Navbar from './components/Navbar.jsx'
 import Footer from './components/Footer.jsx'
 import { OfflineIndicator } from './components/PWAInstallButton.jsx'
+import { SeoHead } from './components/SeoHead.jsx'
 import { PageTransition } from './components/MotionPrimitives.jsx'
 import { PredictiveSubNav } from './components/PredictiveSubNav.jsx'
 import { SentinelChatbot } from './components/SentinelChatbot.jsx'
@@ -82,6 +83,7 @@ export default function App() {
 
   return (
     <MotionConfig reducedMotion="user">
+      <SeoHead />
       <div className="min-h-[100dvh] flex flex-col bg-[var(--bg)] text-[var(--text)] overflow-x-clip">
         {showInstitutionalChrome ? <PredictiveSubNav /> : <Navbar />}
         <main className="flex-1">
