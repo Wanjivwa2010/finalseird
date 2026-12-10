@@ -92,6 +92,58 @@ service cloud.firestore {
       data.created_at is string && data.created_at.size() <= 40;
     }
 
+    function isValidStaffApplicationCreate(data) {
+      return data.keys().hasAll([
+        'applicant_uid',
+        'full_name',
+        'email',
+        'hospital_name',
+        'cadre',
+        'department',
+        'province',
+        'district',
+        'medical_license',
+        'work_phone',
+        'verification_notes',
+        'status',
+        'reviewed_by',
+        'reviewed_at',
+        'created_at'
+      ]) &&
+      data.keys().hasOnly([
+        'applicant_uid',
+        'full_name',
+        'email',
+        'hospital_name',
+        'cadre',
+        'department',
+        'province',
+        'district',
+        'medical_license',
+        'work_phone',
+        'verification_notes',
+        'status',
+        'reviewed_by',
+        'reviewed_at',
+        'created_at'
+      ]) &&
+      data.applicant_uid == request.auth.uid &&
+      data.full_name is string && data.full_name.size() >= 1 && data.full_name.size() <= 140 &&
+      data.email is string && data.email.size() >= 1 && data.email.size() <= 160 &&
+      data.hospital_name is string && data.hospital_name.size() >= 1 && data.hospital_name.size() <= 180 &&
+      data.cadre is string && data.cadre.size() <= 120 &&
+      data.department is string && data.department.size() <= 120 &&
+      data.province is string && data.province.size() <= 80 &&
+      data.district is string && data.district.size() <= 100 &&
+      data.medical_license is string && data.medical_license.size() <= 100 &&
+      data.work_phone is string && data.work_phone.size() <= 60 &&
+      data.verification_notes is string && data.verification_notes.size() <= 500 &&
+      data.status == 'pending' &&
+      data.reviewed_by == null &&
+      data.reviewed_at == null &&
+      data.created_at is string && data.created_at.size() <= 40;
+    }
+
     // Default deny safety net
     match /{document=**} {
       allow read, write: if false;
@@ -107,7 +159,7 @@ service cloud.firestore {
       allow read: if isOwner(userId) || isAdmin();
       allow create: if isOwner(userId)
         && request.resource.data.id == userId
-        && request.resource.data.role in ['individual', 'health_official', 'ngo', 'researcher']
+        && request.resource.data.role in ['individual', 'health_official', 'ngo', 'researcher', 'clinical_staff']
         && (request.resource.data.is_admin == false || isAdmin())
         && (!('staff_verified' in request.resource.data) || request.resource.data.staff_verified == false || isAdmin())
         && (!('institutional_verified' in request.resource.data) || request.resource.data.institutional_verified == false || isAdmin());
@@ -115,11 +167,38 @@ service cloud.firestore {
         isOwner(userId)
         && request.resource.data.id == resource.data.id
         && request.resource.data.is_admin == resource.data.is_admin
-        && request.resource.data.role == resource.data.role
+        && (
+          request.resource.data.role == resource.data.role ||
+          (request.resource.data.role == 'clinical_staff' && request.resource.data.get('staff_verified', false) == false)
+        )
         && (!('staff_verified' in request.resource.data) || request.resource.data.staff_verified == resource.data.get('staff_verified', false))
         && (!('institutional_verified' in request.resource.data) || request.resource.data.institutional_verified == resource.data.get('institutional_verified', false))
       );
-      allow delete: if isAdmin();
+      allow delete: if isOwner(userId) || isAdmin();
+    }
+
+    // Clinical Staff Registration Forms (Applicants submit pending; only Admin reviews & approves/rejects)
+    match /staff_applications/{applicationId} {
+      allow get: if isValidId(applicationId) && (
+        isAdmin() ||
+        (isAuthenticated() && resource.data.applicant_uid == request.auth.uid)
+      );
+      allow list: if isAdmin() || (
+        isAuthenticated() && resource.data.applicant_uid == request.auth.uid
+      );
+      allow create: if isValidId(applicationId)
+        && isAuthenticated()
+        && isValidStaffApplicationCreate(request.resource.data);
+      allow update: if isValidId(applicationId)
+        && isAdmin()
+        && request.resource.data.applicant_uid == resource.data.applicant_uid
+        && request.resource.data.status in ['pending', 'approved', 'rejected']
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'reviewed_by', 'reviewed_at', 'review_note'])
+        && (!('review_note' in request.resource.data) || (request.resource.data.review_note is string && request.resource.data.review_note.size() <= 300));
+      allow delete: if isValidId(applicationId) && (
+        isAdmin() ||
+        (isAuthenticated() && resource.data.applicant_uid == request.auth.uid)
+      );
     }
 
     // Facility Verification Requests (Verified staff submit pending; only Admin approves/rejects)
@@ -144,7 +223,10 @@ service cloud.firestore {
         && request.resource.data.status in ['pending', 'approved', 'rejected']
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'reviewed_by', 'reviewed_at', 'review_note'])
         && (!('review_note' in request.resource.data) || (request.resource.data.review_note is string && request.resource.data.review_note.size() <= 300));
-      allow delete: if isValidId(verificationId) && isAdmin();
+      allow delete: if isValidId(verificationId) && (
+        isAdmin() ||
+        (isAuthenticated() && resource.data.submitted_by == request.auth.uid && resource.data.status != 'approved')
+      );
     }
 
     // Predictive SEIRD Simulation Runs (Restricted to Health Officials, NGOs, Researchers & Admins)
@@ -154,7 +236,8 @@ service cloud.firestore {
         && request.resource.data.owner == request.auth.uid
         && request.resource.data.population is number
         && request.resource.data.population > 0;
-      allow update, delete: if isAdmin() || (hasPredictiveAccess() && resource.data.owner == request.auth.uid);
+      allow update: if isAdmin() || (hasPredictiveAccess() && resource.data.owner == request.auth.uid);
+      allow delete: if isAdmin() || (isAuthenticated() && resource.data.owner == request.auth.uid);
     }
 
     // Personal E-Health Records (Vitals, Triage, Medications, Wellness)
@@ -190,7 +273,7 @@ service cloud.firestore {
       allow read: if isAdmin() || (isAuthenticated() && resource.data.user_id == request.auth.uid);
       allow create: if isAuthenticated() && request.resource.data.user_id == request.auth.uid;
       allow update: if isAdmin() || (isAuthenticated() && resource.data.user_id == request.auth.uid);
-      allow delete: if isAdmin();
+      allow delete: if isAdmin() || (isAuthenticated() && resource.data.user_id == request.auth.uid);
     }
 
     // Support Messages
@@ -200,7 +283,8 @@ service cloud.firestore {
         get(/databases/$(database)/documents/support_threads/$(resource.data.thread_id)).data.user_id == request.auth.uid
       );
       allow create: if isAuthenticated() && request.resource.data.sender == request.auth.uid;
-      allow update, delete: if isAdmin();
+      allow update: if isAdmin();
+      allow delete: if isAdmin() || (isAuthenticated() && resource.data.sender == request.auth.uid);
     }
 
     // AI Conversations

@@ -8,12 +8,24 @@ import {
   createUserWithEmailAndPassword,
   signOut as fbSignOut,
   onAuthStateChanged,
+  deleteUser,
+  EmailAuthProvider,
+  reauthenticateWithCredential,
+  reauthenticateWithPopup,
   doc,
   getDoc,
   setDoc,
   OperationType,
   handleFirestoreError,
 } from './firebase'
+import { deleteUserAccountFirestoreData } from './firestoreDb.js'
+import { clearCachedProfile } from './securePatientStorage.js'
+import { purgeAllUserOfflineStores } from './offlineStores.js'
+import {
+  assertNoScriptInjection,
+  sanitizePlainText,
+  validatePasswordStrength,
+} from './security.js'
 
 const AuthContext = createContext(null)
 
@@ -137,23 +149,46 @@ export function AuthProvider({ children }) {
 
   async function signUpWithEmail(email, password, username, options = {}) {
     try {
-      const result = await createUserWithEmailAndPassword(auth, email, password)
+      const cleanEmail = sanitizePlainText(email, 160)
+      const cleanUsername = sanitizePlainText(username || cleanEmail.split('@')[0], 120)
+      assertNoScriptInjection({
+        username: cleanUsername,
+        email: cleanEmail,
+        organization: options.organization || '',
+        credential_id: options.credential_id || '',
+        verification_notes: options.verification_notes || '',
+      })
+
+      const strength = validatePasswordStrength(password, cleanEmail)
+      if (!strength.valid) {
+        return {
+          data: null,
+          profile: null,
+          error: new Error(strength.errors[0] || 'Password does not meet security requirements.'),
+        }
+      }
+
+      const result = await createUserWithEmailAndPassword(auth, cleanEmail, password)
       const profileRef = doc(db, 'profiles', result.user.uid)
-      const isAdmin = email === 'wanjivwasiwale@gmail.com'
+      const isAdmin = cleanEmail === 'wanjivwasiwale@gmail.com'
       const requestedRole = VALID_ROLES.includes(options.role) ? options.role : 'individual'
       const newProfile = {
         id: result.user.uid,
-        username: username || email.split('@')[0],
-        email,
+        username: cleanUsername || cleanEmail.split('@')[0],
+        email: cleanEmail,
         role: requestedRole,
-        organization: options.organization?.trim() || '',
-        credential_id: options.credential_id?.trim() || '',
-        medical_license: options.medical_license?.trim() || options.credential_id?.trim() || '',
-        cadre: options.cadre || '',
-        department: options.department || '',
-        province: options.province || '',
-        work_phone: options.work_phone || '',
+        organization: sanitizePlainText(options.organization || '', 160),
+        credential_id: sanitizePlainText(options.credential_id || '', 100),
+        medical_license: sanitizePlainText(options.medical_license || options.credential_id || '', 100),
+        cadre: sanitizePlainText(options.cadre || '', 120),
+        department: sanitizePlainText(options.department || '', 120),
+        province: sanitizePlainText(options.province || '', 80),
+        district: sanitizePlainText(options.district || '', 100),
+        work_phone: sanitizePlainText(options.work_phone || '', 60),
+        verification_notes: sanitizePlainText(options.verification_notes || '', 500),
         status: options.status || (requestedRole === 'clinical_staff' && !isAdmin ? 'pending' : 'active'),
+        staff_approval_status:
+          options.staff_approval_status || (requestedRole === 'clinical_staff' && !isAdmin ? 'pending' : null),
         is_admin: isAdmin,
         staff_verified: isAdmin,
         institutional_verified: isAdmin,
@@ -201,6 +236,47 @@ export function AuthProvider({ children }) {
   const isPredictivePending = !isAdmin && hasPredictiveRole
   const showAds = false
 
+  async function optOutAndDeleteAccount({ currentPassword = '' } = {}) {
+    const currentUser = auth.currentUser
+    if (!currentUser) {
+      throw new Error('You must be signed in to delete your account.')
+    }
+
+    const uid = currentUser.uid
+    const usesPassword = currentUser.providerData?.some((p) => p.providerId === 'password')
+    const usesGoogle = currentUser.providerData?.some((p) => p.providerId === 'google.com')
+
+    if (usesPassword && currentPassword) {
+      const cred = EmailAuthProvider.credential(currentUser.email, currentPassword)
+      await reauthenticateWithCredential(currentUser, cred)
+    } else if (usesGoogle && !usesPassword) {
+      await reauthenticateWithPopup(currentUser, googleProvider)
+    }
+
+    await deleteUserAccountFirestoreData(uid)
+    clearCachedProfile(uid)
+    purgeAllUserOfflineStores(uid)
+
+    try {
+      await deleteUser(currentUser)
+    } catch (err) {
+      if (err?.code === 'auth/requires-recent-login') {
+        const reauthErr = new Error(
+          usesPassword
+            ? 'Please enter your current password to confirm account deletion.'
+            : 'Please re-confirm sign-in before deleting your account.'
+        )
+        reauthErr.requiresRecentLogin = true
+        throw reauthErr
+      }
+      throw err
+    }
+
+    setUser(null)
+    setProfile(null)
+    return { deleted: true }
+  }
+
   const value = {
     user,
     profile,
@@ -219,6 +295,7 @@ export function AuthProvider({ children }) {
     signUpWithEmail,
     signOut: signOutUser,
     refreshProfile,
+    optOutAndDeleteAccount,
   }
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

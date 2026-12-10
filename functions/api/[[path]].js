@@ -47,12 +47,37 @@ const LANGUAGE_NAMES = {
   loz: 'Lozi (Silozi) with clear English medical terms where helpful',
 }
 
+function sanitizeWorkerValue(val) {
+  if (typeof val === 'string') {
+    return val
+      .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '')
+      .replace(/<\s*(script|style|iframe|object|embed)\b[^>]*>[\s\S]*?<\/\s*\1\s*>/gi, '')
+      .replace(/<[^>]*>/g, '')
+      .replace(/\b(?:javascript|vbscript)\s*:/gi, '')
+      .trim()
+  }
+  if (Array.isArray(val)) {
+    return val.slice(0, 100).map((item) => sanitizeWorkerValue(item))
+  }
+  if (val && typeof val === 'object') {
+    const clean = {}
+    for (const [k, v] of Object.entries(val)) {
+      if (k === '__proto__' || k === 'constructor' || k === 'prototype') continue
+      clean[k] = sanitizeWorkerValue(v)
+    }
+    return clean
+  }
+  return val
+}
+
 function jsonResponse(data, status = 200) {
   return new Response(JSON.stringify(data), {
     status,
     headers: {
       'Content-Type': 'application/json; charset=utf-8',
       'Cache-Control': 'no-store, no-cache, must-revalidate',
+      'X-Content-Type-Options': 'nosniff',
+      'Content-Security-Policy': "default-src 'none'; object-src 'none'; base-uri 'self'",
     },
   })
 }
@@ -64,7 +89,7 @@ async function readPayload(request) {
     if (q) {
       try {
         const parsed = JSON.parse(q)
-        if (parsed && typeof parsed === 'object') return parsed
+        if (parsed && typeof parsed === 'object') return sanitizeWorkerValue(parsed)
       } catch {
         // ignore invalid query JSON
       }
@@ -73,7 +98,8 @@ async function readPayload(request) {
   }
 
   try {
-    return await request.json()
+    const body = await request.json()
+    return body && typeof body === 'object' ? sanitizeWorkerValue(body) : {}
   } catch {
     return {}
   }

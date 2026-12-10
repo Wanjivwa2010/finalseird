@@ -26,7 +26,8 @@ const SECTIONS = [
     title: 'User Accounts & Personal Health Information',
     paragraphs: [
       'Viewing, entering, or storing personal medical profiles, allergies, chronic conditions, Under-5 EPI immunization schedules, prescription photos, medication reminders, and clinic callback requests requires a signed-in Sentinel account.',
-      'To support low-connectivity districts, your medical profile, family vault, and reminders may be cached locally in your browser on the device you sign in with. You are responsible for protecting access to your account credentials and shared devices, and for obtaining appropriate guardian or family consent when recording household or Under-5 child health details.',
+      'To support low-connectivity districts, your medical profile, family vault, and reminders may be cached locally in your browser on the device you sign in with (with optional AES-256-GCM encryption via 310,000-round PBKDF2-SHA256). You are responsible for protecting access to your account credentials and shared devices, and for obtaining appropriate guardian or family consent when recording household or Under-5 child health details.',
+      'You may opt out at any time from Profile → Account & Opt Out (/profile?tab=account) to permanently delete your account, Firebase Auth login, cloud Firestore records, and all device-local caches.',
     ],
   },
   {

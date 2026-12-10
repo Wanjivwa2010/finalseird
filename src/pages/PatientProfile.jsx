@@ -1,4 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react'
+import { useNavigate, useSearchParams, useLocation } from 'react-router-dom'
 import {
   ShieldCheck,
   Users,
@@ -6,9 +7,13 @@ import {
   Camera,
   Trash2,
   CheckCircle,
+  UserX,
+  Lock,
+  AlertTriangle,
 } from 'lucide-react'
 import { useAuth } from '../lib/AuthContext.jsx'
 import { SecurePatientProfile } from '../components/SecurePatientProfile.jsx'
+import { assertNoScriptInjection, sanitizeImageDataUrl } from '../lib/security.js'
 import {
   EPI_UNDER5_SCHEDULE,
   getFamilyProfiles,
@@ -25,13 +30,39 @@ import {
 const PROFILE_TABS = [
   { id: 'medical', label: 'My medical profile', icon: ShieldCheck },
   { id: 'family', label: 'Family, Under-5 & vault', icon: Users },
+  { id: 'account', label: 'Account & Opt Out', icon: UserX },
 ]
 
 export default function PatientProfile() {
-  const { user } = useAuth()
-  const [activeTab, setActiveTab] = useState('medical')
+  const { user, profile, roleLabel, optOutAndDeleteAccount } = useAuth()
+  const navigate = useNavigate()
+  const location = useLocation()
+  const [searchParams, setSearchParams] = useSearchParams()
+  const requestedTab = searchParams.get('tab')
+  const [activeTab, setActiveTab] = useState(
+    PROFILE_TABS.some((t) => t.id === requestedTab) ? requestedTab : 'medical'
+  )
   const [notice, setNotice] = useState('')
   const [errorMsg, setErrorMsg] = useState('')
+  const [deleteConfirmText, setDeleteConfirmText] = useState('')
+  const [deletePassword, setDeletePassword] = useState('')
+  const [deleteAck, setDeleteAck] = useState(false)
+  const [deletingAccount, setDeletingAccount] = useState(false)
+
+  useEffect(() => {
+    if (requestedTab && PROFILE_TABS.some((t) => t.id === requestedTab)) {
+      setActiveTab(requestedTab)
+    }
+  }, [requestedTab])
+
+  useEffect(() => {
+    if (location.hash === '#opt-out-section' && activeTab === 'account') {
+      const el = document.getElementById('opt-out-section')
+      if (el) {
+        setTimeout(() => el.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80)
+      }
+    }
+  }, [location.hash, activeTab])
 
   const [familyMembers, setFamilyMembers] = useState(() => getFamilyProfiles(user?.uid || null))
   const [activeMemberId, setActiveMemberId] = useState(() => getFamilyProfiles(user?.uid || null)[0]?.id || 'self')
@@ -67,6 +98,13 @@ export default function PatientProfile() {
   const handleAddFamilyMember = (e) => {
     e.preventDefault()
     if (!user?.uid || !newFamName.trim()) return
+    setErrorMsg('')
+    try {
+      assertNoScriptInjection({ name: newFamName, allergies: newFamAllergies })
+    } catch (secErr) {
+      setErrorMsg(secErr.message)
+      return
+    }
     const next = saveFamilyMember(user.uid, {
       name: newFamName,
       relation: newFamRelation,
@@ -98,7 +136,7 @@ export default function PatientProfile() {
     if (!file) return
     try {
       const dataUrl = await compressImageFile(file)
-      setVaultImage(dataUrl)
+      setVaultImage(sanitizeImageDataUrl(dataUrl))
     } catch (err) {
       setErrorMsg(err.message || 'Unable to process image.')
     }
@@ -107,6 +145,17 @@ export default function PatientProfile() {
   const handleAddVaultItem = (e) => {
     e.preventDefault()
     if (!user?.uid || !vaultTitle.trim()) return
+    setErrorMsg('')
+    try {
+      assertNoScriptInjection({
+        title: vaultTitle,
+        facility: vaultFacility,
+        notes: vaultNotes,
+      })
+    } catch (secErr) {
+      setErrorMsg(secErr.message)
+      return
+    }
     const next = addVaultItem(user.uid, {
       memberId: activeMember?.id,
       memberName: activeMember?.name,
@@ -114,7 +163,7 @@ export default function PatientProfile() {
       category: vaultCategory,
       facility: vaultFacility,
       notes: vaultNotes,
-      imageDataUrl: vaultImage,
+      imageDataUrl: sanitizeImageDataUrl(vaultImage),
     })
     setVaultItems(next)
     setVaultTitle('')
@@ -122,6 +171,34 @@ export default function PatientProfile() {
     setVaultNotes('')
     setVaultImage('')
     setNotice('Document saved offline in Prescription & Lab Vault.')
+  }
+
+  const usesPasswordProvider = Boolean(
+    user?.providerData?.some((p) => p.providerId === 'password')
+  )
+
+  const handleOptOutDelete = async (e) => {
+    e.preventDefault()
+    setErrorMsg('')
+    setNotice('')
+
+    if (!deleteAck || deleteConfirmText.trim().toUpperCase() !== 'DELETE') {
+      setErrorMsg('Please check the confirmation box and type DELETE to confirm permanent account removal.')
+      return
+    }
+    if (usesPasswordProvider && !deletePassword) {
+      setErrorMsg('Please enter your current password to verify ownership before deleting your account.')
+      return
+    }
+
+    setDeletingAccount(true)
+    try {
+      await optOutAndDeleteAccount({ currentPassword: deletePassword })
+      navigate('/', { replace: true })
+    } catch (err) {
+      setErrorMsg(err?.message || 'Unable to delete account. Please sign out, sign back in, and try again.')
+      setDeletingAccount(false)
+    }
   }
 
   return (
@@ -145,6 +222,7 @@ export default function PatientProfile() {
               type="button"
               onClick={() => {
                 setActiveTab(id)
+                setSearchParams(id === 'medical' ? {} : { tab: id })
                 setNotice('')
                 setErrorMsg('')
               }}
@@ -176,6 +254,123 @@ export default function PatientProfile() {
 
       {activeTab === 'medical' ? (
         <SecurePatientProfile />
+      ) : activeTab === 'account' ? (
+        <div className="grid lg:grid-cols-12 gap-6 items-start">
+          <div className="lg:col-span-5 health-card p-6 space-y-4">
+            <div className="flex items-center gap-2.5">
+              <div className="w-10 h-10 rounded-xl bg-[var(--accent-soft)] text-[var(--accent)] flex items-center justify-center shrink-0">
+                <Lock className="w-5 h-5" />
+              </div>
+              <div>
+                <h2 className="font-display font-bold text-lg text-[var(--text)]">
+                  Account &amp; data protection
+                </h2>
+                <p className="text-xs text-[var(--text-muted)]">
+                  {user?.email} · Role: {roleLabel}
+                </p>
+              </div>
+            </div>
+
+            <div className="divide-y divide-[var(--border)] border border-[var(--border)] rounded-xl text-xs bg-[var(--bg)]">
+              <div className="p-3.5 space-y-1">
+                <p className="font-semibold text-[var(--text)]">Cryptographic password &amp; PIN hashing</p>
+                <p className="text-[var(--text-muted)] leading-relaxed">
+                  Authentication passwords are salted and scrypt-hashed server-side, never stored in plaintext. Local medical vaults derive keys via PBKDF2-HMAC-SHA256 (310,000 rounds) + AES-256-GCM.
+                </p>
+              </div>
+              <div className="p-3.5 space-y-1">
+                <p className="font-semibold text-[var(--text)]">Script injection &amp; XSS firewall</p>
+                <p className="text-[var(--text-muted)] leading-relaxed">
+                  All user inputs, file uploads, dynamic links, and API payloads are sanitized and checked against active HTML/script injection, unsafe URI schemes, and prototype tampering.
+                </p>
+              </div>
+              <div className="p-3.5 space-y-1">
+                <p className="font-semibold text-[var(--text)]">User-isolated cloud access</p>
+                <p className="text-[var(--text-muted)] leading-relaxed">
+                  Firestore security rules isolate your medical records, clinical staff forms, and support tickets strictly to your authenticated UID.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <form
+            id="opt-out-section"
+            onSubmit={handleOptOutDelete}
+            className="lg:col-span-7 health-card p-6 space-y-5 border-red-300 bg-red-50/70 scroll-mt-20"
+          >
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-xl bg-[var(--danger-soft)] border border-[rgba(185,28,28,0.2)] text-[var(--danger)] flex items-center justify-center shrink-0">
+                <AlertTriangle className="w-5 h-5" />
+              </div>
+              <div>
+                <h2 className="font-display font-bold text-lg text-[var(--text)]">
+                  Opt out &amp; permanently delete account
+                </h2>
+                <p className="text-xs text-[var(--text-muted)] mt-1 leading-relaxed">
+                  Opting out permanently deletes your Sentinel login, user profile, saved medical history, clinical staff applications, support tickets, and all encrypted offline caches on this device. This action cannot be undone.
+                </p>
+              </div>
+            </div>
+
+            {usesPasswordProvider ? (
+              <div>
+                <label className="field-label" htmlFor="delete-current-password">
+                  Current password (required to confirm deletion)
+                </label>
+                <input
+                  id="delete-current-password"
+                  type="password"
+                  required
+                  autoComplete="current-password"
+                  value={deletePassword}
+                  onChange={(e) => setDeletePassword(e.target.value)}
+                  placeholder="Enter your current password"
+                  className="field-input text-xs"
+                />
+              </div>
+            ) : (
+              <div className="p-3 rounded-xl bg-white border border-[var(--border)] text-xs text-[var(--text-muted)]">
+                You signed in with Google. Clicking delete will open a Google verification popup to confirm ownership before erasing your account.
+              </div>
+            )}
+
+            <div>
+              <label className="field-label" htmlFor="delete-confirm-input">
+                Type <span className="font-mono font-bold text-[var(--danger)]">DELETE</span> to confirm
+              </label>
+              <input
+                id="delete-confirm-input"
+                type="text"
+                required
+                value={deleteConfirmText}
+                onChange={(e) => setDeleteConfirmText(e.target.value)}
+                placeholder="DELETE"
+                className="field-input font-mono text-xs"
+              />
+            </div>
+
+            <label className="flex items-start gap-2.5 text-xs text-[var(--text)] cursor-pointer">
+              <input
+                type="checkbox"
+                checked={deleteAck}
+                onChange={(e) => setDeleteAck(e.target.checked)}
+                className="accent-red-700 mt-0.5"
+              />
+              <span className="leading-relaxed">
+                I understand that opting out will immediately erase my Sentinel account, personal health records, and device caches permanently.
+              </span>
+            </label>
+
+            <button
+              type="submit"
+              disabled={deletingAccount || !deleteAck || deleteConfirmText.trim().toUpperCase() !== 'DELETE'}
+              className="w-full min-h-[42px] px-4 py-2 rounded-lg text-xs font-semibold text-white bg-[var(--danger)] hover:bg-red-800 disabled:opacity-45 disabled:cursor-not-allowed transition-colors flex items-center justify-center gap-2"
+            >
+              <UserX className="w-4 h-4" />
+              <span>{deletingAccount ? 'Erasing account and data…' : 'Opt out & permanently delete account'}</span>
+            </button>
+          </form>
+        </div>
       ) : (
         <div className="space-y-6">
           <div className="health-card !p-3.5 flex flex-wrap items-center gap-2">
@@ -385,9 +580,9 @@ export default function PatientProfile() {
                     {vaultItems.map((item) => (
                       <div key={item.id} className="p-3.5 flex items-start justify-between gap-3 text-xs">
                         <div className="flex items-start gap-3">
-                          {item.imageDataUrl && (
+                          {sanitizeImageDataUrl(item.imageDataUrl) && (
                             <img
-                              src={item.imageDataUrl}
+                              src={sanitizeImageDataUrl(item.imageDataUrl)}
                               alt={item.title}
                               className="w-14 h-14 object-cover rounded-lg border border-[var(--border)] shrink-0"
                             />
@@ -416,6 +611,28 @@ export default function PatientProfile() {
               </div>
             </div>
           </div>
+        </div>
+      )}
+
+      {activeTab !== 'account' && (
+        <div className="pt-6 border-t border-[var(--border)] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <p className="text-xs text-[var(--text-muted)]">
+            Need to close your Sentinel account or erase local health records?
+          </p>
+          <button
+            type="button"
+            onClick={() => {
+              setActiveTab('account')
+              setSearchParams({ tab: 'account' })
+              setTimeout(() => {
+                document.getElementById('opt-out-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+              }, 80)
+            }}
+            className="inline-flex items-center justify-center gap-2 min-h-[40px] px-4 py-2 rounded-lg text-xs font-semibold text-[var(--danger)] bg-[var(--danger-soft)] hover:bg-red-200 border border-red-300 transition-colors whitespace-nowrap shrink-0"
+          >
+            <UserX className="w-4 h-4" />
+            <span>Opt out &amp; delete account</span>
+          </button>
         </div>
       )}
     </div>

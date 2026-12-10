@@ -7,6 +7,7 @@ import {
   PUBLIC_HEALTH_SOURCE_GROUPS,
 } from '../lib/publicHealthMedia.js'
 import { ResilientImage } from './ResilientImage.jsx'
+import { sanitizeSafeUrl } from '../lib/security.js'
 
 const EASE_OUT = [0.16, 1, 0.3, 1]
 
@@ -209,9 +210,9 @@ export function PublicHealthGallery({ showSources = true }) {
 
                       {src.url ? (
                         <a
-                          href={src.url}
+                          href={sanitizeSafeUrl(src.url)}
                           target="_blank"
-                          rel="noreferrer"
+                          rel="noopener noreferrer"
                           className="btn-secondary text-xs py-1.5 px-3 shrink-0 self-start md:self-center whitespace-nowrap min-h-[38px]"
                         >
                           <span>{src.urlLabel}</span>

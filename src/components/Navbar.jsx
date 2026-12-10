@@ -4,7 +4,7 @@ import { motion, AnimatePresence } from 'framer-motion'
 import { useAuth } from '../lib/AuthContext.jsx'
 import { useLanguage } from '../lib/i18n.jsx'
 import { PWAInstallButton } from './PWAInstallButton.jsx'
-import { Search, User, LogOut, Menu, X, Globe, ShieldCheck, ArrowRight } from 'lucide-react'
+import { Search, User, LogOut, Menu, X, Globe, ShieldCheck, ArrowRight, Check } from 'lucide-react'
 
 const BASE_QUICK_SEARCH_ITEMS = [
   { label: 'AI Doctor & Local Chatbot', to: '/doctor', keywords: 'doctor symptom chat fever cough malaria' },
@@ -33,6 +33,7 @@ export default function Navbar() {
   const { lang, setLang, languages } = useLanguage()
   const [mobileOpen, setMobileOpen] = useState(false)
   const [searchOpen, setSearchOpen] = useState(false)
+  const [langOpen, setLangOpen] = useState(false)
   const [accountOpen, setAccountOpen] = useState(false)
   const [searchQuery, setSearchQuery] = useState('')
   const [scrolled, setScrolled] = useState(false)
@@ -52,6 +53,7 @@ export default function Navbar() {
   useEffect(() => {
     setMobileOpen(false)
     setSearchOpen(false)
+    setLangOpen(false)
     setAccountOpen(false)
   }, [location.pathname])
 
@@ -60,6 +62,7 @@ export default function Navbar() {
     const onKeyDown = (e) => {
       if (e.key === 'Escape') {
         setSearchOpen(false)
+        setLangOpen(false)
         setAccountOpen(false)
         setMobileOpen(false)
       }
@@ -67,6 +70,7 @@ export default function Navbar() {
     const onClickOutside = (e) => {
       if (headerRef.current && !headerRef.current.contains(e.target)) {
         setSearchOpen(false)
+        setLangOpen(false)
         setAccountOpen(false)
       }
     }
@@ -91,18 +95,16 @@ export default function Navbar() {
     navigate('/login')
   }
 
-  // Clean, concise Apple-style single-row consumer E-Health menu
+  // Concise 5-link single-row navigation
   const navItems = useMemo(() => {
     return [
       ['/doctor', 'Doctor'],
       ['/services', 'Services'],
-      ['/profile', 'Profile'],
       ['/hospitals', 'Hospitals'],
       ['/remedies', 'Remedies'],
-      ['/media', 'Media'],
-      [user ? '/support' : '/about', 'Support'],
+      ['/profile', 'Profile'],
     ]
-  }, [user])
+  }, [])
 
   const searchItems = useMemo(() => {
     const list = [...BASE_QUICK_SEARCH_ITEMS]
@@ -123,32 +125,19 @@ export default function Navbar() {
 
   return (
     <header ref={headerRef} className="nav-shell" data-scrolled={scrolled ? 'true' : 'false'}>
-      {/* Single centered bar matching minimal Apple navigation */}
       <nav
         aria-label="Primary navigation"
-        className="max-w-[1040px] mx-auto px-4 h-12 landscape-compact-header flex items-center justify-between md:justify-center md:gap-7"
+        className="max-w-[1160px] mx-auto px-4 sm:px-6 h-14 landscape-compact-header flex items-center justify-between gap-8"
       >
         <NavLink
           to="/"
-          className="flex items-center gap-2 shrink-0 min-h-[44px] min-w-[44px] justify-center text-[var(--text)] hover:opacity-80 transition-opacity"
+          className="font-display font-bold text-base tracking-tight text-[var(--text)] hover:opacity-75 transition-opacity whitespace-nowrap shrink-0"
           aria-label="Sentinel Home"
         >
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-            <rect width="24" height="24" rx="6" fill="#0F1714" />
-            <circle cx="12" cy="12" r="6.5" stroke="#FFFFFF" strokeWidth="1.6" />
-            <circle cx="12" cy="12" r="2" fill="#10B981" />
-            <path
-              d="M12 3.5v2.4M12 18.1v2.4M3.5 12h2.4M18.1 12h2.4"
-              stroke="#FFFFFF"
-              strokeWidth="1.6"
-              strokeLinecap="round"
-            />
-          </svg>
-          <span className="md:hidden font-display font-semibold text-sm tracking-tight">Sentinel</span>
+          Sentinel
         </NavLink>
 
-        {/* Centered single-row text links on desktop/tablet */}
-        <div className="hidden md:flex items-center gap-6 lg:gap-7">
+        <div className="hidden md:flex items-center gap-7">
           {navItems.map(([to, label]) => (
             <NavLink key={to} to={to} className="nav-link">
               {label}
@@ -156,16 +145,16 @@ export default function Navbar() {
           ))}
         </div>
 
-        {/* Utility icons on right (Search + Account) */}
         <div className="flex items-center gap-1 shrink-0">
           <button
             type="button"
             onClick={() => {
               setSearchOpen((prev) => !prev)
+              setLangOpen(false)
               setAccountOpen(false)
               setMobileOpen(false)
             }}
-            className="min-w-[44px] min-h-[44px] flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--text)] transition-colors rounded-lg"
+            className="min-w-[40px] min-h-[40px] flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--text)] transition-colors rounded-lg"
             aria-label="Search Sentinel"
             aria-expanded={searchOpen}
           >
@@ -176,21 +165,76 @@ export default function Navbar() {
             <button
               type="button"
               onClick={() => {
-                setAccountOpen((prev) => !prev)
+                setLangOpen((prev) => !prev)
                 setSearchOpen(false)
+                setAccountOpen(false)
                 setMobileOpen(false)
               }}
-              className="min-w-[44px] min-h-[44px] flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--text)] transition-colors rounded-lg relative"
+              className={`min-w-[40px] min-h-[40px] flex items-center justify-center transition-colors rounded-lg ${
+                lang !== 'en' ? 'text-[var(--accent)]' : 'text-[var(--text-muted)] hover:text-[var(--text)]'
+              }`}
+              aria-label="Select language"
+              aria-expanded={langOpen}
+              title="Language"
+            >
+              <Globe className="w-[17px] h-[17px]" strokeWidth={1.75} />
+            </button>
+
+            <AnimatePresence>
+              {langOpen && (
+                <motion.div
+                  initial={{ opacity: 0, y: 6, scale: 0.98 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, y: 4, scale: 0.98 }}
+                  transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+                  className="absolute right-0 mt-2 w-48 rounded-xl bg-[var(--surface)] border border-[var(--border)] shadow-[var(--shadow-popover)] p-1.5 z-50"
+                  role="menu"
+                  aria-label="Languages"
+                >
+                  {languages.map((l) => {
+                    const active = lang === l.code
+                    return (
+                      <button
+                        key={l.code}
+                        type="button"
+                        role="menuitemradio"
+                        aria-checked={active}
+                        onClick={() => {
+                          setLang(l.code)
+                          setLangOpen(false)
+                        }}
+                        className={`w-full flex items-center justify-between px-3 min-h-[38px] rounded-lg text-xs transition-colors text-left ${
+                          active
+                            ? 'bg-[var(--surface-muted)] font-semibold text-[var(--text)]'
+                            : 'text-[var(--text-muted)] hover:bg-[var(--surface-muted)] hover:text-[var(--text)]'
+                        }`}
+                      >
+                        <span>{l.native}</span>
+                        {active && <Check className="w-3.5 h-3.5 text-[var(--accent)] shrink-0" />}
+                      </button>
+                    )
+                  })}
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </div>
+
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => {
+                setAccountOpen((prev) => !prev)
+                setSearchOpen(false)
+                setLangOpen(false)
+                setMobileOpen(false)
+              }}
+              className={`min-w-[40px] min-h-[40px] flex items-center justify-center transition-colors rounded-lg ${
+                user ? 'text-[var(--accent)]' : 'text-[var(--text-muted)] hover:text-[var(--text)]'
+              }`}
               aria-label="Account and settings"
               aria-expanded={accountOpen}
             >
               <User className="w-[17px] h-[17px]" strokeWidth={1.75} />
-              {user && (
-                <span
-                  aria-hidden="true"
-                  className="absolute top-2.5 right-2.5 w-2 h-2 rounded-full bg-[var(--accent)] ring-2 ring-[var(--surface)]"
-                />
-              )}
             </button>
 
             <AnimatePresence>
@@ -241,6 +285,13 @@ export default function Navbar() {
                           <span>Membership</span>
                           <ArrowRight className="w-3.5 h-3.5 text-[var(--text-subtle)]" />
                         </Link>
+                        <Link
+                          to="/profile?tab=account"
+                          className="flex items-center justify-between px-2.5 min-h-[40px] rounded-lg hover:bg-[var(--surface-muted)] text-[var(--text)]"
+                        >
+                          <span>Account Security &amp; Opt Out</span>
+                          <ArrowRight className="w-3.5 h-3.5 text-[var(--text-subtle)]" />
+                        </Link>
                         {isAdmin && (
                           <>
                             <Link
@@ -283,23 +334,6 @@ export default function Navbar() {
                   )}
 
                   <div className="pt-1 space-y-2">
-                    <label className="flex items-center justify-between gap-2 text-xs text-[var(--text-muted)] px-1">
-                      <span className="inline-flex items-center gap-1.5">
-                        <Globe className="w-3.5 h-3.5" /> Language
-                      </span>
-                      <select
-                        value={lang}
-                        onChange={(e) => setLang(e.target.value)}
-                        aria-label="Select language"
-                        className="min-h-[36px] px-2 rounded-lg border border-[var(--border-strong)] bg-[var(--surface)] text-xs font-medium text-[var(--text)] outline-none"
-                      >
-                        {languages.map((l) => (
-                          <option key={l.code} value={l.code}>
-                            {l.label}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
                     <PWAInstallButton compact />
                     {user && (
                       <button
@@ -323,6 +357,7 @@ export default function Navbar() {
             onClick={() => {
               setMobileOpen((o) => !o)
               setSearchOpen(false)
+              setLangOpen(false)
               setAccountOpen(false)
             }}
             aria-label="Toggle navigation menu"
@@ -403,7 +438,7 @@ export default function Navbar() {
             transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
             className="md:hidden bg-[var(--surface)] border-t border-[var(--border)] px-5 pb-5 pt-2 flex flex-col gap-0.5 max-h-[75dvh] overflow-y-auto shadow-lg"
           >
-            {navItems.map(([to, label]) => (
+            {[...navItems, ['/media', 'Media'], [user ? '/support' : '/about', 'Support']].map(([to, label]) => (
               <NavLink
                 key={to}
                 to={to}

@@ -193,20 +193,56 @@ async function startServer() {
     return genAI
   }
 
+  function sanitizeServerValue(val: unknown): unknown {
+    if (typeof val === 'string') {
+      return val
+        .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '')
+        .replace(/<\s*(script|style|iframe|object|embed)\b[^>]*>[\s\S]*?<\/\s*\1\s*>/gi, '')
+        .replace(/<[^>]*>/g, '')
+        .replace(/\b(?:javascript|vbscript)\s*:/gi, '')
+        .trim()
+    }
+    if (Array.isArray(val)) {
+      return val.slice(0, 100).map((item) => sanitizeServerValue(item))
+    }
+    if (val && typeof val === 'object') {
+      const clean: Record<string, unknown> = {}
+      for (const [k, v] of Object.entries(val)) {
+        if (k === '__proto__' || k === 'constructor' || k === 'prototype') continue
+        clean[k] = sanitizeServerValue(v)
+      }
+      return clean
+    }
+    return val
+  }
+
   function parseRequestPayload(req: express.Request): Record<string, any> {
     if (req.method === 'GET' && typeof req.query?.q === 'string' && req.query.q.trim()) {
       try {
         const parsed = JSON.parse(req.query.q)
-        if (parsed && typeof parsed === 'object') return parsed
+        if (parsed && typeof parsed === 'object') {
+          return sanitizeServerValue(parsed) as Record<string, any>
+        }
       } catch {
         // ignore invalid JSON in query
       }
     }
-    return (req.body && typeof req.body === 'object' ? req.body : {}) as Record<string, any>
+    const body = req.body && typeof req.body === 'object' ? req.body : {}
+    return sanitizeServerValue(body) as Record<string, any>
   }
+
+  app.disable('x-powered-by')
+  app.use((_req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff')
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin')
+    res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups')
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(self)')
+    next()
+  })
 
   app.use('/api', (_req, res, next) => {
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate')
+    res.setHeader('Content-Security-Policy', "default-src 'none'; object-src 'none'; base-uri 'self'")
     next()
   })
 
@@ -512,9 +548,9 @@ Clinical communication protocol:
   app.get('/api/ai/doctor', handleDoctorRequest)
 
   // Payment Gateway Checkout API Simulation / Webhook Handler
-  app.post('/api/billing/checkout', express.json(), (req, res) => {
+  app.post('/api/billing/checkout', express.json({ limit: '64kb' }), (req, res) => {
     try {
-      const { plan, cycle, amount, currency, userEmail, userId } = req.body
+      const { plan, cycle, amount, currency, userEmail, userId } = parseRequestPayload(req)
       if (!plan || !amount) {
         return res.status(400).json({ success: false, error: 'Missing plan or transaction amount.' })
       }
@@ -526,12 +562,12 @@ Clinical communication protocol:
         status: 'authorized',
         message: 'Payment approved by gateway.',
         details: {
-          plan,
-          cycle,
-          amount,
-          currency: currency || 'ZMW',
-          userEmail,
-          userId,
+          plan: String(plan).slice(0, 60),
+          cycle: String(cycle || 'annual').slice(0, 30),
+          amount: String(amount).slice(0, 30),
+          currency: String(currency || 'ZMW').slice(0, 10),
+          userEmail: String(userEmail || '').slice(0, 160),
+          userId: String(userId || '').slice(0, 128),
           timestamp: new Date().toISOString(),
         },
       })
@@ -541,21 +577,23 @@ Clinical communication protocol:
   })
 
   // Mobile Money Direct Push Prompt API (MTN / Airtel Zambia)
-  app.post('/api/billing/momo-initiate', express.json(), (req, res) => {
+  app.post('/api/billing/momo-initiate', express.json({ limit: '64kb' }), (req, res) => {
     try {
-      const { phone, provider, amount, reference } = req.body
+      const { phone, provider, amount, reference } = parseRequestPayload(req)
       if (!phone || !amount) {
         return res.status(400).json({ success: false, error: 'Phone number and amount are required.' })
       }
 
-      const txId = reference || `MOMO-${Date.now().toString().slice(-6)}`
+      const cleanPhone = String(phone).slice(0, 30)
+      const cleanProvider = String(provider || 'Mobile Money Gateway').slice(0, 40)
+      const txId = String(reference || `MOMO-${Date.now().toString().slice(-6)}`).slice(0, 60)
       res.json({
         success: true,
         transactionId: txId,
         status: 'prompt_sent',
-        message: `Direct USSD push prompt dispatched to ${phone} via ${provider || 'Mobile Money Gateway'}.`,
-        amount,
-        phone,
+        message: `Direct USSD push prompt dispatched to ${cleanPhone} via ${cleanProvider}.`,
+        amount: String(amount).slice(0, 30),
+        phone: cleanPhone,
       })
     } catch (err: any) {
       res.status(500).json({ success: false, error: err?.message || 'MoMo gateway timeout.' })

@@ -2,8 +2,10 @@
 // Supports Web Crypto AES-256-GCM encryption (PBKDF2 key derivation from user passphrase/PIN)
 // and user-scoped offline localStorage caching with pending-sync tracking.
 
+import { sanitizePlainText, PBKDF2_HASH_ITERATIONS } from './security.js'
+
 const CACHE_PREFIX = 'sentinel_secure_patient_profile_v1:'
-const PBKDF2_ITERATIONS = 150000
+const PBKDF2_ITERATIONS = PBKDF2_HASH_ITERATIONS
 
 const ALLOWED_STATUSES = ['Stable', 'Monitoring', 'Active Treatment', 'Urgent Follow-up']
 const ALLOWED_BLOOD_GROUPS = ['O+', 'O-', 'A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'Unknown']
@@ -13,19 +15,19 @@ export const BLOOD_GROUP_OPTIONS = ALLOWED_BLOOD_GROUPS
 
 export function createDefaultPatientProfile(seed = {}) {
   return {
-    fullName: String(seed.fullName || '').slice(0, 100),
-    dateOfBirth: String(seed.dateOfBirth || '').slice(0, 20),
+    fullName: sanitizePlainText(seed.fullName || '', 100),
+    dateOfBirth: sanitizePlainText(seed.dateOfBirth || '', 20),
     bloodGroup: ALLOWED_BLOOD_GROUPS.includes(seed.bloodGroup) ? seed.bloodGroup : 'Unknown',
     clinicalStatus: ALLOWED_STATUSES.includes(seed.clinicalStatus) ? seed.clinicalStatus : 'Stable',
-    primaryPhysician: String(seed.primaryPhysician || '').slice(0, 120),
-    primaryFacility: String(seed.primaryFacility || '').slice(0, 140),
-    emergencyContactName: String(seed.emergencyContactName || '').slice(0, 100),
-    emergencyContactPhone: String(seed.emergencyContactPhone || '').slice(0, 40),
+    primaryPhysician: sanitizePlainText(seed.primaryPhysician || '', 120),
+    primaryFacility: sanitizePlainText(seed.primaryFacility || '', 140),
+    emergencyContactName: sanitizePlainText(seed.emergencyContactName || '', 100),
+    emergencyContactPhone: sanitizePlainText(seed.emergencyContactPhone || '', 40),
     allergies: Array.isArray(seed.allergies) ? seed.allergies : [],
     chronicConditions: Array.isArray(seed.chronicConditions) ? seed.chronicConditions : [],
     pastHistory: Array.isArray(seed.pastHistory) ? seed.pastHistory : [],
     medications: Array.isArray(seed.medications) ? seed.medications : [],
-    clinicalNotes: String(seed.clinicalNotes || '').slice(0, 1500),
+    clinicalNotes: sanitizePlainText(seed.clinicalNotes || '', 1500),
     updatedAt: seed.updatedAt || new Date().toISOString(),
   }
 }
@@ -33,7 +35,7 @@ export function createDefaultPatientProfile(seed = {}) {
 export function sanitizePatientProfile(raw) {
   if (!raw || typeof raw !== 'object') return createDefaultPatientProfile()
   const cleanText = (v, max = 140) =>
-    typeof v === 'string' ? v.replace(/[\u0000-\u001F\u007F]/g, '').trim().slice(0, max) : ''
+    typeof v === 'string' ? sanitizePlainText(v, max) : ''
 
   const allergies = Array.isArray(raw.allergies)
     ? raw.allergies.slice(0, 30).map((a) => ({
@@ -115,7 +117,7 @@ export function isWebCryptoAvailable() {
   return typeof window !== 'undefined' && Boolean(window.crypto?.subtle)
 }
 
-async function deriveAesKey(passphrase, saltBytes) {
+async function deriveAesKey(passphrase, saltBytes, iterations = PBKDF2_ITERATIONS) {
   const enc = new TextEncoder()
   const baseKey = await window.crypto.subtle.importKey(
     'raw',
@@ -128,7 +130,7 @@ async function deriveAesKey(passphrase, saltBytes) {
     {
       name: 'PBKDF2',
       salt: saltBytes,
-      iterations: PBKDF2_ITERATIONS,
+      iterations,
       hash: 'SHA-256',
     },
     baseKey,
@@ -145,7 +147,7 @@ export async function encryptProfileWithPassphrase(profileData, passphrase) {
   const clean = sanitizePatientProfile(profileData)
   const salt = window.crypto.getRandomValues(new Uint8Array(16))
   const iv = window.crypto.getRandomValues(new Uint8Array(12))
-  const key = await deriveAesKey(passphrase, salt)
+  const key = await deriveAesKey(passphrase, salt, PBKDF2_ITERATIONS)
   const encoded = new TextEncoder().encode(JSON.stringify(clean))
   const encryptedBuf = await window.crypto.subtle.encrypt(
     { name: 'AES-GCM', iv },
@@ -156,6 +158,7 @@ export async function encryptProfileWithPassphrase(profileData, passphrase) {
     encrypted: true,
     cipher: 'AES-256-GCM',
     kdf: 'PBKDF2-SHA256',
+    iterations: PBKDF2_ITERATIONS,
     salt: bytesToBase64(salt),
     iv: bytesToBase64(iv),
     ciphertext: bytesToBase64(new Uint8Array(encryptedBuf)),
@@ -172,7 +175,8 @@ export async function decryptProfileWithPassphrase(envelope, passphrase) {
   const salt = base64ToBytes(envelope.salt)
   const iv = base64ToBytes(envelope.iv)
   const ciphertext = base64ToBytes(envelope.ciphertext)
-  const key = await deriveAesKey(passphrase, salt)
+  const iterations = Math.min(Math.max(Number(envelope.iterations) || 150000, 100000), 1000000)
+  const key = await deriveAesKey(passphrase, salt, iterations)
   try {
     const decryptedBuf = await window.crypto.subtle.decrypt(
       { name: 'AES-GCM', iv },
@@ -214,6 +218,7 @@ export async function writeCachedProfile(userId, profileData, options = {}) {
       encrypted: true,
       cipher: encPayload.cipher,
       kdf: encPayload.kdf,
+      iterations: encPayload.iterations,
       salt: encPayload.salt,
       iv: encPayload.iv,
       ciphertext: encPayload.ciphertext,

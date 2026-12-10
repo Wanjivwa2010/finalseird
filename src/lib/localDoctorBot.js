@@ -155,6 +155,7 @@ const LOCALIZED_CLOSING = {
 export function generateLocalDoctorReply({
   messages = [],
   specialty = 'general_medicine',
+  role = 'care_guide',
   patientProfile = {},
   language = 'en',
 }) {
@@ -189,7 +190,7 @@ export function generateLocalDoctorReply({
   if (!lastUserMsg || /^(hi|hello|hey|good morning|good afternoon|good evening|muli bwanji|mulishani|mwabuka buti|mwaola)\b[!.\s]*$/i.test(lastUserMsg)) {
     const out = [
       `Hello! I am the Sentinel Local Health Chatbot (${ageGroup}). You can ask me about:`,
-      `• Symptoms (fever, malaria warning signs, cough, diarrhea, headache, stomach discomfort)\n• Blood pressure readings (e.g., "My BP is 146/92") or ORS hydration mixing\n• Natural remedies & drug interactions (e.g., ginger, moringa, honey, turmeric with blood thinners)\n• Nearby hospitals and clinics across Zambia (e.g., "Hospitals in Ndola or Lusaka")`,
+      `• Symptoms (fever, malaria warning signs, cough, diarrhea, headache, stomach discomfort)\n• Blood pressure readings (e.g., "My BP is 146/92") or ORS hydration mixing\n• Natural remedies & drug interactions (e.g., ginger, moringa, honey, turmeric with blood thinners)\n• Under-5 immunizations, family health vault, or clinics across Zambia (e.g., "Hospitals in Ndola or Lusaka")`,
       `To get started, what symptoms or health question can I help organize today?`,
       `Note: This local chatbot provides educational health guidance and does not replace an in-person clinician or emergency care.`,
     ]
@@ -197,8 +198,39 @@ export function generateLocalDoctorReply({
     return out.join('\n\n')
   }
 
+  // 2b. Sentinel Platform Navigation & Family / Under-5 Health Records
+  if (
+    q.includes('sentinel') ||
+    q.includes('track blood pressure') ||
+    q.includes('under-5') ||
+    q.includes('under 5') ||
+    q.includes('immuniz') ||
+    q.includes('vaccin') ||
+    q.includes('family') ||
+    q.includes('prepare for a clinic') ||
+    q.includes('clinic visit')
+  ) {
+    if (q.includes('immuniz') || q.includes('under-5') || q.includes('under 5') || q.includes('vaccin') || q.includes('family') || role === 'maternal_peds') {
+      sections.push(
+        `Family & Under-5 Health Vault (/profile)\n• Private record keeping: Sign in and open Patient & Family Profile (/profile) to add separate profiles for children and older adults, store allergies/prescriptions, and log Under-5 immunizations.\n• Routine Zambian EPI checkpoints:\n  - Birth: BCG + OPV 0\n  - 6, 10 & 14 Weeks: Pentavalent (DTP-HepB-Hib), PCV, Rotavirus (6 & 10 wks), OPV / IPV\n  - 9 & 18 Months: Measles-Rubella (MR1 & MR2) + Vitamin A supplementation\n• Always bring your paper Under-5 card along with your digital log to clinic visits.`
+      )
+    }
+
+    if (q.includes('sentinel') || q.includes('track') || q.includes('tool') || q.includes('medicine') || q.includes('medicines')) {
+      sections.push(
+        `Sentinel Health Tools Overview\n• Health Services (/services): Check symptom triage urgency, log systolic/diastolic blood pressure & BMI trends, view WHO ORS mixing measurements, and set medication reminders.\n• AI Doctor (/doctor): Structured symptom check, vital sign classification, and local clinic matching.\n• Natural Remedies (/remedies): Screen common herbs (ginger, moringa, garlic, turmeric, aloe) against prescription medicines.\n• Hospitals Directory (/hospitals): Search 2,843 Zambian hospitals and clinics by province, district, or 24/7 emergency availability.\n• Patient & Family Profile (/profile): Manage family members, allergies, and Under-5 immunization history.`
+      )
+    }
+
+    if (q.includes('prepare') || q.includes('clinic visit')) {
+      sections.push(
+        `Clinic Visit Preparation Checklist\n1. Symptom timeline: Write down when symptoms started, highest temperature recorded, and what makes them better or worse.\n2. Medication & remedy list: Bring all prescription bottles, recent antimalarials/antibiotics, and any herbal teas or supplements taken.\n3. Vitals log: Share recent blood pressure readings or blood sugar checks from Health Services (/services).\n4. Questions to ask: Ask what warning signs mean you should return urgently, how long treatment takes, and whether follow-up lab tests (e.g., Malaria RDT) are needed.`
+      )
+    }
+  }
+
   // 3. Natural remedies & medication interaction analysis
-  if (matchedRemedies.length > 0 || specialty === 'herbal_safety') {
+  if (matchedRemedies.length > 0 || specialty === 'herbal_safety' || role === 'remedy_pharmacist') {
     if (matchedRemedies.length > 0) {
       matchedRemedies.forEach((remedy) => {
         const interactions = checkRemedyInteractions(remedy, mentionedMeds)
@@ -220,9 +252,9 @@ export function generateLocalDoctorReply({
         }
         sections.push(block)
       })
-    } else {
+    } else if (specialty === 'herbal_safety' || (role === 'remedy_pharmacist' && sections.length === 0)) {
       sections.push(
-        `Natural Remedy Safety Screening\nShare the specific herb or supplement name (such as ginger, turmeric, moringa, garlic, honey, or ORS) along with any prescription medicines you take. You can also open the Natural Remedies Checker page to screen interactions side-by-side.`
+        `Natural Remedy Safety Screening\nShare the specific herb or supplement name (such as ginger, turmeric, moringa, garlic, honey, or ORS) along with any prescription medicines you take. You can also open the Natural Remedies Checker (/remedies) to screen interactions side-by-side.`
       )
     }
   }
@@ -235,7 +267,7 @@ export function generateLocalDoctorReply({
       )
     } else if (q.includes('blood pressure') || q.includes('hypertension')) {
       sections.push(
-        `Blood Pressure Guidance\n• Share your exact systolic/diastolic reading (e.g., 138/86 mmHg) so I can classify it.\n• Seek urgent hospital care if blood pressure reaches >= 180/120 mmHg or comes with chest pain, severe headache, vision blurring, or weakness.`
+        `Blood Pressure Classification Guide\n• Normal: Below 120 / 80 mmHg\n• Elevated: 120–129 / < 80 mmHg\n• High (Stage 1): 130–139 or 80–89 mmHg\n• High (Stage 2): 140+ or 90+ mmHg — book a prompt clinic review.\n• Urgent Crisis: ≥ 180 / 120 mmHg (or any high BP with chest pain, severe headache, vision blurring, or shortness of breath) — go to hospital immediately.`
       )
     }
   }
@@ -245,9 +277,9 @@ export function generateLocalDoctorReply({
     sections.push(
       `Fever & Infection Assessment\n• Possible common causes: Viral respiratory infections, malaria (especially with chills, body aches, or headache), typhoid, or urinary/ear infections.\n• Essential next step: Get a malaria Rapid Diagnostic Test (RDT) or clinic check within 24 hours—especially for children, pregnant individuals, or fevers lasting > 2 days.\n• Supportive self-care: Keep well hydrated with clean water or ORS, wear light clothing, and avoid unproven herbal substitutes for antimalarials.\n• Urgent danger signs: Repeated vomiting, inability to drink, severe drowsiness/confusion, yellowing eyes, dark urine, or convulsions.`
     )
-    if (isInfant) {
+    if (isInfant || q.includes('baby') || q.includes('infant')) {
       sections.push(
-        `Infant Fever Caution (${ageGroup}): Any fever >= 38.0°C in an infant under 3 months requires immediate same-day hospital evaluation.`
+        `Infant Fever Caution: Any fever ≥ 38.0°C in a baby under 3 months—or fever with poor feeding, lethargy, fast breathing, or stiff neck at any age—requires immediate same-day hospital evaluation.`
       )
     }
   }
@@ -267,7 +299,7 @@ export function generateLocalDoctorReply({
   }
 
   // 8. Maternal / Antenatal / Pregnancy
-  if (q.includes('pregnan') || q.includes('antenatal') || q.includes('baby') || q.includes('postpartum') || isPregnant || specialty === 'maternal_health') {
+  if (q.includes('pregnan') || q.includes('antenatal') || q.includes('postpartum') || isPregnant || specialty === 'maternal_health') {
     sections.push(
       `Maternal & Antenatal Guidance\n• Keep scheduled antenatal clinic visits for blood pressure, hemoglobin, urine protein, and malaria prevention checks.\n• Urgent pregnancy warning signs (go to hospital immediately): Vaginal bleeding, severe persistent headache, blurred vision, sudden face/hand swelling, severe abdominal pain, high fever, or noticeably reduced fetal movements.`
     )
@@ -302,14 +334,14 @@ export function generateLocalDoctorReply({
               f.phone ? ` — Tel: ${f.phone}` : ''
             }`
         )
-        .join('\n')}\nOpen the Hospitals Directory page for GPS pins and full filters across all 2,843 facilities.`
+        .join('\n')}\nOpen the Hospitals Directory (/hospitals) for GPS pins and full filters across all 2,843 facilities.`
     )
   }
 
   // 11. General fallback if none of the specific clinical domains fired
   if (sections.length === 0) {
     sections.push(
-      `Clinical Symptom Overview\nThank you for sharing: "${lastUserMsg}".\n• To organize clearer guidance locally, let me know:\n  1. How many days this has lasted and whether severity is mild, moderate, or severe\n  2. Whether you have a fever (>= 38.0°C), pain location, cough, or stomach symptoms\n  3. Any current medications, allergies, or nearby district/town if you need hospital contacts\n• For rapid self-checks, you can also open Symptom Triage or Vitals & BMI Tracker inside Health Services.`
+      `Clinical Symptom Overview\nThank you for sharing: "${lastUserMsg}".\n• To organize clearer guidance locally, let me know:\n  1. How many days this has lasted and whether severity is mild, moderate, or severe\n  2. Whether you have a fever (>= 38.0°C), pain location, cough, or stomach symptoms\n  3. Any current medications, allergies, or nearby district/town if you need hospital contacts\n• For rapid self-checks, you can also open Symptom Triage or Vitals & BMI Tracker inside Health Services (/services).`
     )
   }
 

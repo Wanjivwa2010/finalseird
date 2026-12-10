@@ -1,5 +1,15 @@
 import React from 'react'
-import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from 'recharts'
+import {
+  LineChart,
+  Line,
+  XAxis,
+  YAxis,
+  CartesianGrid,
+  Tooltip,
+  Legend,
+  ResponsiveContainer,
+  ReferenceLine,
+} from 'recharts'
 
 const SERIES = [
   { key: 'S', label: 'Susceptible', color: '#525252' },
@@ -9,7 +19,7 @@ const SERIES = [
   { key: 'D', label: 'Deceased', color: '#171717' },
 ]
 
-export default function SeirdChart({ result, height = 340 }) {
+export default function SeirdChart({ result, height = 340, alertThresholdCount = 0, alertThresholdPct = 10 }) {
   const data = result.S.map((_, i) => ({
     day: i,
     S: Math.round(result.S[i]),
@@ -35,6 +45,19 @@ export default function SeirdChart({ result, height = 340 }) {
           labelFormatter={(d) => `Day ${d}`}
         />
         <Legend wrapperStyle={{ fontSize: 12 }} />
+        {alertThresholdCount > 0 && (
+          <ReferenceLine
+            y={alertThresholdCount}
+            stroke="#b91c1c"
+            strokeDasharray="4 4"
+            label={{
+              value: `${alertThresholdPct}% alert threshold`,
+              position: 'insideTopRight',
+              fill: '#b91c1c',
+              fontSize: 10,
+            }}
+          />
+        )}
         {SERIES.map((s) => (
           <Line key={s.key} type="monotone" dataKey={s.key} name={s.label} stroke={s.color} strokeWidth={2} dot={false} />
         ))}

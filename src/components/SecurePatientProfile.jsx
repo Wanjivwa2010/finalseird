@@ -66,6 +66,8 @@ export function SecurePatientProfile({ onProfileChange }) {
   const [isLocked, setIsLocked] = useState(false)
   const [lockedEnvelope, setLockedEnvelope] = useState(null)
   const [unlockInput, setUnlockInput] = useState('')
+  const [failedUnlockCount, setFailedUnlockCount] = useState(0)
+  const [unlockBlockedUntil, setUnlockBlockedUntil] = useState(0)
   const [pinModalOpen, setPinModalOpen] = useState(false)
   const [newPin, setNewPin] = useState('')
   const [confirmPin, setConfirmPin] = useState('')
@@ -283,9 +285,16 @@ export function SecurePatientProfile({ onProfileChange }) {
   const handleUnlock = async (e) => {
     e.preventDefault()
     setErrorMsg('')
+    if (Date.now() < unlockBlockedUntil) {
+      const secs = Math.ceil((unlockBlockedUntil - Date.now()) / 1000)
+      setErrorMsg(`Too many failed unlock attempts. Please wait ${secs}s before trying again.`)
+      return
+    }
     if (!lockedEnvelope || !unlockInput.trim()) return
     try {
       const decrypted = await decryptProfileWithPassphrase(lockedEnvelope, unlockInput.trim())
+      setFailedUnlockCount(0)
+      setUnlockBlockedUntil(0)
       setActivePassphrase(unlockInput.trim())
       setUnlockInput('')
       setIsLocked(false)
@@ -313,7 +322,15 @@ export function SecurePatientProfile({ onProfileChange }) {
         }
       }
     } catch (err) {
-      setErrorMsg(err.message || 'Incorrect passphrase.')
+      const nextCount = failedUnlockCount + 1
+      setFailedUnlockCount(nextCount)
+      if (nextCount >= 5) {
+        setUnlockBlockedUntil(Date.now() + 30000)
+        setFailedUnlockCount(0)
+        setErrorMsg('Too many incorrect passphrase attempts. Unlock paused for 30 seconds.')
+      } else {
+        setErrorMsg(err.message || 'Incorrect passphrase.')
+      }
     }
   }
 
@@ -1142,7 +1159,7 @@ export function SecurePatientProfile({ onProfileChange }) {
             </h3>
             <p className="text-xs text-[var(--text-muted)] leading-relaxed">
               Your passphrase derives an AES-256-GCM encryption key inside browser memory using
-              PBKDF2 (150,000 SHA-256 rounds). The passphrase itself is never stored on disk.
+              PBKDF2 (310,000 SHA-256 rounds). The passphrase itself is never stored on disk.
             </p>
             <div>
               <label className="field-label">New passphrase or PIN (min 4 characters)</label>

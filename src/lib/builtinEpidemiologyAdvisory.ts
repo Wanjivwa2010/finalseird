@@ -1,6 +1,6 @@
 /**
- * Built-in Offline Fallback Advisory Engine
- * Provides structured epidemiological assessments when Gemini API is unavailable or rate-limited.
+ * Built-in Local Epidemiology Advisory Engine
+ * Provides immediate, offline-ready SEIRD dynamics, policy guidance, and mathematical analysis.
  */
 
 export function generateBuiltInAdvisory(
@@ -9,70 +9,121 @@ export function generateBuiltInAdvisory(
   role: string = 'epidemiologist'
 ): string {
   const queryLower = (userQuery || '').toLowerCase()
-  const r0 = simulationContext?.r0 || simulationContext?.basicR0 || 2.5
-  const disease = simulationContext?.disease || 'Epidemic Strain'
-  const pop = simulationContext?.population || 1000
-  const peakDay = simulationContext?.peak_day || simulationContext?.peakDay || 28
-  const peakInfected = simulationContext?.peak_infected || simulationContext?.peakInfected || Math.round(pop * 0.25)
-  const deaths = simulationContext?.total_deaths || simulationContext?.totalDeaths || Math.round(pop * 0.02)
-
-  if (queryLower.includes('r0') || queryLower.includes('basic reproduction') || queryLower.includes('beta')) {
-    return `### Basic Reproduction Number ($R_0$) Dynamics Analysis
-
-**Current Model Estimate:** $R_0 \\approx ${r0.toFixed(2)}$ for **${disease}**.
-
-**Theoretical Formulation:**
-$$R_0 = \\frac{\\beta}{\\gamma}$$
-where $\\beta$ is the effective transmission rate per contact and $1/\\gamma$ is the mean infectious duration.
-
-**Epidemiological Interpretation:**
-- Because $R_0 = ${r0.toFixed(2)}$ ${r0 > 1 ? '(> 1.0), each initial infected individual on average spreads the infection to more than one susceptible host, sustaining exponential transmission.' : '(< 1.0), transmission is subcritical and the outbreak will naturally extinguish without self-sustaining exponential spread.'}
-- To achieve herd immunity and suppress transmission ($R_{\\text{eff}} < 1$), the critical vaccination threshold is:
-$$V_c = 1 - \\frac{1}{R_0} = ${(Math.max(0, (1 - 1 / r0)) * 100).toFixed(1)}\\%$$
-`
-  }
+  const beta = Number(simulationContext?.beta ?? 0.15)
+  const gamma = Number(simulationContext?.gamma ?? 0.05)
+  const mu = Number(simulationContext?.mu ?? 0)
+  const computedR0 = beta / Math.max(0.0001, gamma + mu)
+  const rawR0 =
+    simulationContext?.r0 ??
+    simulationContext?.basicR0 ??
+    simulationContext?.summary?.R0 ??
+    simulationContext?.metrics?.R0
+  const r0 = rawR0 !== undefined && rawR0 !== null ? Number(rawR0) : computedR0
+  const disease = simulationContext?.disease || 'Active Simulation Model'
+  const pop = Number(simulationContext?.population ?? simulationContext?.N ?? 1000)
+  const peakDay = Number(
+    simulationContext?.peak_day ??
+      simulationContext?.peakDay ??
+      simulationContext?.summary?.peakInfectedDay ??
+      28
+  )
+  const peakInfected = Number(
+    simulationContext?.peak_infected ??
+      simulationContext?.peakInfected ??
+      simulationContext?.summary?.peakInfected ??
+      Math.round(pop * 0.25)
+  )
+  const deaths = Number(
+    simulationContext?.total_deaths ??
+      simulationContext?.totalDeaths ??
+      simulationContext?.summary?.totalDead ??
+      Math.round(pop * 0.02)
+  )
 
   if (queryLower.includes('vaccin') || queryLower.includes('threshold') || queryLower.includes('immun')) {
-    const vc = Math.max(0, 1 - 1 / r0) * 100
-    return `### Vaccination & Herd Immunity Threshold
+    const explicitR0Match = queryLower.match(/r[0₀]\s*[:=]?\s*(\d+(?:\.\d+)?)/)
+    const explicitR0 = explicitR0Match ? Number(explicitR0Match[1]) : null
+    const targetR0 =
+      explicitR0 && Number.isFinite(explicitR0)
+        ? explicitR0
+        : queryLower.includes('measles') && !simulationContext?.disease
+        ? 12
+        : r0
+    const vc = Math.max(0, 1 - 1 / Math.max(0.01, targetR0)) * 100
+    return `Vaccination & Herd Immunity Threshold
 
-For **${disease}** with an estimated basic reproduction number of $R_0 = ${r0.toFixed(2)}$:
+For ${queryLower.includes('measles') ? 'Measles (high R₀)' : explicitR0 ? `R₀ = ${targetR0.toFixed(2)}` : disease} at R₀ = ${targetR0.toFixed(2)}:
 
-1. **Critical Herd Immunity Threshold ($V_c$):**
-   $$V_c = 1 - \\frac{1}{R_0} = ${vc.toFixed(1)}\\%$$
-   Assuming a vaccine efficacy ($E_v$) of 90%, the target coverage must reach **${Math.min(100, Math.round(vc / 0.9))}%** of the campus population ($N = ${pop.toLocaleString()}$).
+1. Critical Herd Immunity Threshold (V_c):
+   V_c = 1 - 1 / R₀ = ${vc.toFixed(1)}%
+   Assuming 90% vaccine effectiveness, target coverage must reach ~${Math.min(100, Math.round(vc / 0.9))}% of the population (N = ${pop.toLocaleString()}).
 
-2. **Ring Vaccination Strategy:**
-   Prioritize immediate high-contact clusters (dormitories, common dining halls, laboratories) to rapidly blunt secondary transmission trees.
-`
+2. Ring & Targeted Vaccination Strategy:
+   Prioritize immediate high-contact clusters (wards, schools, markets, transit hubs) to rapidly suppress R_eff(t) below 1.0 and relieve acute bed pressure.`
   }
 
-  if (queryLower.includes('rk4') || queryLower.includes('euler') || queryLower.includes('method') || queryLower.includes('numerical')) {
-    return `### Numerical Integration Comparison: Euler vs. 4th-Order Runge-Kutta (RK4)
+  if (
+    queryLower.includes('r0') ||
+    queryLower.includes('r₀') ||
+    queryLower.includes('basic reproduction') ||
+    queryLower.includes('beta') ||
+    queryLower.includes('β')
+  ) {
+    const vc = Math.max(0, 1 - 1 / Math.max(0.01, r0)) * 100
+    return `Basic Reproduction Number (R₀) & Contact Rate Analysis
 
-**1. Forward Euler Method ($O(\\Delta t)$):**
-- Standard 1st-order local truncation error.
-- Susceptible to numerical drift and overshoot at high transmission spikes unless $\\Delta t$ is exceptionally tiny ($\\le 0.01$).
+Current Model Estimate: R₀ ≈ ${r0.toFixed(2)} for ${disease} (β = ${beta.toFixed(2)}, γ = ${gamma.toFixed(2)}).
 
-**2. Runge-Kutta 4th Order ($O(\\Delta t^4)$):**
-- Evaluates four intermediate slope increments per time step:
-  $$k_1 = f(t_n, y_n), \\quad k_2 = f(t_n + \\tfrac{h}{2}, y_n + \\tfrac{h}{2}k_1), \\quad k_3 = f(t_n + \\tfrac{h}{2}, y_n + \\tfrac{h}{2}k_2), \\quad k_4 = f(t_n + h, y_n + hk_3)$$
-- Delivers exact compartmental conservation where $S(t) + E(t) + I(t) + R(t) + D(t) = N$ throughout the full ${simulationContext?.days || 120}-day run.
-`
+Formulation:
+• R₀ = β / (γ + μ), where β is effective transmission per contact and 1/(γ + μ) is the mean infectious period.
+• Reducing contact rate β lowers R₀ proportionally, flattening the peak infected count and delaying peak day (currently Day ${peakDay}).
+
+Epidemiological Interpretation:
+• Because R₀ = ${r0.toFixed(2)} ${
+      r0 > 1
+        ? '(> 1.0), each infectious individual transmits to more than one susceptible person on average, sustaining epidemic growth until immunity or interventions pull R_eff(t) below 1.0.'
+        : '(≤ 1.0), transmission is subcritical and the outbreak declines without exponential expansion.'
+    }
+• Critical herd immunity threshold: V_c = 1 - 1 / R₀ = ${vc.toFixed(1)}%.`
   }
 
-  // General outbreak policy overview
-  return `### Comprehensive Epidemiological Assessment (${role.replace('_', ' ').toUpperCase()})
+  if (
+    queryLower.includes('rk4') ||
+    queryLower.includes('euler') ||
+    queryLower.includes('method') ||
+    queryLower.includes('numerical') ||
+    queryLower.includes('stiff') ||
+    queryLower.includes('step')
+  ) {
+    return `Numerical Integration Comparison: Euler vs. 4th-Order Runge-Kutta (RK4)
 
-**Current Outbreak Trajectory for ${disease}:**
-- **Cohort Size ($N$):** ${pop.toLocaleString()} individuals
-- **Estimated Basic $R_0$:** ${r0.toFixed(2)}
-- **Projected Peak Wave:** Day ${peakDay} with **${peakInfected.toLocaleString()}** simultaneously active infections
-- **Cumulative Mortality Impact:** ~${deaths.toLocaleString()} fatalities ($CFR \\approx ${(deaths / Math.max(1, peakInfected * 2) * 100).toFixed(2)}\\%$)
+1. Forward Euler Method (O(Δt)):
+   • First-order linear approximation using a single derivative slope at the start of each step.
+   • Prone to overshooting rapid exponential peaks when Δt is coarse.
 
-**Recommended Strategic Interventions:**
-1. **Source Reduction & De-densification:** Implement cohort scheduling to reduce physical contact density by 30–50%, dampening $\\beta$.
-2. **Targeted Screening:** Initiate rapid antigen testing for symptomatic and high-exposure contacts to minimize mean infectious time ($1/\\gamma$).
-3. **Environmental Controls:** Maximize ventilation and enforce indoor masking during the projected surge window (Days ${Math.max(1, peakDay - 7)}–${peakDay + 10}).
-`
+2. Runge-Kutta 4th Order (O(Δt⁴)):
+   • Evaluates four weighted slope increments per day (k₁, k₂, k₃, k₄) and averages them.
+   • Preserves exact compartmental mass balance S(t) + E(t) + I(t) + R(t) + D(t) = N across the full ${simulationContext?.days || 120}-day run, making it the recommended solver for steep outbreak curves.`
+  }
+
+  const roleLabel =
+    role === 'policy_advisor'
+      ? 'Policy Advisor'
+      : role === 'math_educator'
+      ? 'Math Educator'
+      : 'Epidemiologist'
+
+  return `Epidemiological Assessment (${roleLabel})
+
+Current Outbreak Trajectory (${disease}):
+• Cohort Size (N): ${pop.toLocaleString()} individuals
+• Estimated Basic R₀: ${r0.toFixed(2)}
+• Projected Peak Active Wave: Day ${peakDay} with ${Math.round(peakInfected).toLocaleString()} simultaneous infectious cases (${((peakInfected / Math.max(1, pop)) * 100).toFixed(1)}%)
+• Estimated Acute Bed Demand (8%): ~${Math.max(1, Math.round(peakInfected * 0.08)).toLocaleString()} beds
+• Cumulative Projected Fatalities: ~${Math.round(deaths).toLocaleString()}
+
+Recommended Strategic Interventions:
+1. Source Reduction & De-densification: Lower effective contact density by 30–50% to pull β_eff down ahead of Day ${peakDay}.
+2. Targeted Screening & Isolation: Rapid testing for symptomatic cases shortens the effective infectious period (1/γ).
+3. Surge Triage Staging: Pre-position ORS supplies, isolation beds, and community health outreach across Days ${Math.max(1, peakDay - 7)}–${peakDay + 10}.`
 }

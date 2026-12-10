@@ -7,8 +7,6 @@ import {
   RefreshCw,
   AlertTriangle,
   User,
-  Building2,
-  Leaf,
   ClipboardList,
   PhoneCall,
   Trash2,
@@ -17,7 +15,6 @@ import { generateLocalDoctorReply } from '../lib/localDoctorBot.js'
 import { useLanguage } from '../lib/i18n.jsx'
 import { useAuth } from '../lib/AuthContext.jsx'
 import { getFamilyProfiles } from '../lib/offlineStores.js'
-import { fetchAiEndpoint } from '../lib/aiClient.js'
 
 const SPECIALTIES = [
   { id: 'general_medicine', label: 'General medicine' },
@@ -45,9 +42,6 @@ export default function AiDoctor() {
   const familyProfiles = user ? getFamilyProfiles(user.uid) : []
   const [selectedMemberId, setSelectedMemberId] = useState(familyProfiles[0]?.id || 'self')
   const [specialty, setSpecialty] = useState(prefillSpecialty)
-  const [chatMode, setChatMode] = useState('cloud') // 'cloud' | 'local'
-  const [cloudAvailable, setCloudAvailable] = useState(true)
-  const [modelType, setModelType] = useState('fast')
   const [ageGroup, setAgeGroup] = useState(familyProfiles[0]?.ageGroup || 'Adult (18–64)')
   const [conditions, setConditions] = useState('')
   const [medications, setMedications] = useState('')
@@ -78,9 +72,9 @@ export default function AiDoctor() {
   const DOCTOR_GREETING = {
     role: 'assistant',
     content:
-      'Hello, I am the Sentinel AI Doctor. Describe your symptoms, blood pressure readings, medications, natural remedy questions, or ask for nearby Zambian hospitals and clinics.\n\nNote: This consultation provides educational health guidance and does not replace an in-person clinician or emergency care.',
+      'Hello, I am the Sentinel Health Consultation Chatbot (runs locally & offline). Describe your symptoms, blood pressure readings, medications, natural remedy questions, or ask for nearby Zambian hospitals and clinics.\n\nNote: This consultation provides educational health guidance and does not replace an in-person clinician or emergency care.',
   }
-  const historyStorageKey = `sentinel_ai_doctor_history_v1_${user?.uid || 'guest'}`
+  const historyStorageKey = `sentinel_local_doctor_history_v1_${user?.uid || 'guest'}`
 
   const [messages, setMessages] = useState(() => {
     try {
@@ -96,7 +90,6 @@ export default function AiDoctor() {
   })
   const [input, setInput] = useState(prefill)
   const [loading, setLoading] = useState(false)
-  const [errorMsg, setErrorMsg] = useState('')
   const endRef = useRef(null)
 
   useEffect(() => {
@@ -124,32 +117,13 @@ export default function AiDoctor() {
   }, [messages, historyStorageKey])
 
   useEffect(() => {
-    let active = true
-    fetch('/api/health', { credentials: 'same-origin', cache: 'no-store' })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((info) => {
-        if (!active || !info) return
-        const configured = Boolean(info.aiConfigured)
-        setCloudAvailable(configured)
-        if (configured) {
-          setChatMode('cloud')
-        }
-      })
-      .catch(() => {})
-    return () => {
-      active = false
-    }
-  }, [])
-
-  useEffect(() => {
     endRef.current?.scrollIntoView({ behavior: 'smooth' })
   }, [messages, loading])
 
-  async function handleSend(e) {
+  function handleSend(e) {
     if (e) e.preventDefault()
     if (!input.trim() || loading) return
 
-    setErrorMsg('')
     const userMessage = { role: 'user', content: input.trim() }
     const nextMessages = [...messages, userMessage]
     setMessages(nextMessages)
@@ -168,94 +142,30 @@ export default function AiDoctor() {
           currentMedicationsOrRemedies: 'Not provided',
         }
 
-    if (chatMode === 'local') {
-      setTimeout(() => {
-        const reply = generateLocalDoctorReply({
-          messages: nextMessages,
-          specialty,
-          patientProfile,
-          language: lang,
-        })
-        setMessages((prev) => [
-          ...prev,
-          {
-            role: 'assistant',
-            content: reply,
-            modelUsed: 'Local Health Chatbot (Built-in Clinical Engine)',
-          },
-        ])
-        setLoading(false)
-      }, 180)
-      return
-    }
-
-    try {
-      const res = await fetchAiEndpoint('/api/ai/doctor', {
-        messages: nextMessages.filter((m) => !m.isError),
+    setTimeout(() => {
+      const reply = generateLocalDoctorReply({
+        messages: nextMessages,
         specialty,
-        modelType,
-        language: lang,
         patientProfile,
+        language: lang,
       })
-
-      const contentType = res.headers.get('content-type') || ''
-      const rawText = await res.text()
-      let data = {}
-      if (contentType.includes('application/json') || rawText.trim().startsWith('{')) {
-        try {
-          data = JSON.parse(rawText)
-        } catch {
-          data = {}
-        }
-      }
-
-      if (!res.ok || !data.reply) {
-        const msg =
-          data.error ||
-          (!contentType.includes('application/json') && res.ok
-            ? 'AI endpoint returned an HTML page instead of JSON. Ensure the backend server is active and GEMINI_API_KEY is configured in Settings > Secrets.'
-            : `Consultation request failed (HTTP ${res.status}).`)
-        setErrorMsg(msg)
-        setMessages((prev) => [
-          ...prev,
-          {
-            role: 'assistant',
-            content: `Unable to complete AI Doctor response: ${msg}`,
-            isError: true,
-          },
-        ])
-        return
-      }
-
       setMessages((prev) => [
         ...prev,
         {
           role: 'assistant',
-          content: data.reply,
-          modelUsed: data.model,
+          content: reply,
+          modelUsed: 'Local Health Chatbot (Built-in Clinical Engine)',
         },
       ])
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Network error reaching AI Doctor.'
-      setErrorMsg(msg)
-      setMessages((prev) => [
-        ...prev,
-        {
-          role: 'assistant',
-          content: `Connection error: ${msg}`,
-          isError: true,
-        },
-      ])
-    } finally {
       setLoading(false)
-    }
+    }, 150)
   }
 
   return (
     <div className="max-w-[1280px] mx-auto px-4 sm:px-6 py-8 space-y-6">
       <div>
         <h1 className="font-display font-bold text-2xl sm:text-3xl tracking-tight text-[var(--text)]">
-          AI Doctor consultation
+          Clinical health consultation
         </h1>
         <p className="text-sm text-[var(--text-muted)] mt-1 max-w-prose">
           {t('doctor_subtitle')}
@@ -388,30 +298,15 @@ export default function AiDoctor() {
               </div>
               <div>
                 <h2 className="font-display font-bold text-sm text-neutral-50">
-                  Sentinel AI Doctor
+                  Sentinel Local Health Chatbot
                 </h2>
                 <p className="text-xs text-neutral-400">
-                  Structured triage, self-care & interaction guidance
+                  Offline-ready triage, blood pressure, remedies &amp; clinic guidance
                 </p>
               </div>
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              <select
-                value={chatMode}
-                onChange={(e) => {
-                  setChatMode(e.target.value)
-                  setErrorMsg('')
-                }}
-                aria-label="Assistant engine"
-                className="text-xs bg-neutral-900 border border-neutral-700 text-neutral-100 rounded-md px-2.5 py-1.5 focus:outline-none focus:border-emerald-500"
-              >
-                <option value="local">Local Health Chatbot</option>
-                <option value="cloud">
-                  {cloudAvailable ? 'Cloud AI (Gemini)' : 'Cloud AI (Requires Key)'}
-                </option>
-              </select>
-
               <select
                 value={specialty}
                 onChange={(e) => setSpecialty(e.target.value)}
@@ -425,25 +320,9 @@ export default function AiDoctor() {
                 ))}
               </select>
 
-              {chatMode === 'cloud' && (
-                <select
-                  value={modelType}
-                  onChange={(e) => setModelType(e.target.value)}
-                  aria-label="Response speed"
-                  className="text-xs bg-neutral-900 border border-neutral-700 text-neutral-100 rounded-md px-2.5 py-1.5 focus:outline-none focus:border-emerald-500"
-                >
-                  <option value="fast">Gemini Flash (Fast)</option>
-                  <option value="general">Standard (Gemini 4 Hydrogen)</option>
-                  <option value="deep">Deep Reasoning (XHigh)</option>
-                </select>
-              )}
-
               <button
                 type="button"
-                onClick={() => {
-                  setMessages([DOCTOR_GREETING])
-                  setErrorMsg('')
-                }}
+                onClick={() => setMessages([DOCTOR_GREETING])}
                 title="Start a fresh consultation"
                 aria-label="Clear consultation history"
                 className="text-xs bg-neutral-900 border border-neutral-700 text-neutral-300 hover:text-white rounded-md p-1.5 transition-colors"
@@ -473,8 +352,6 @@ export default function AiDoctor() {
                     className={`max-w-[84%] rounded-lg px-4 py-3 text-sm leading-relaxed ${
                       isUser
                         ? 'bg-neutral-900 text-neutral-50'
-                        : m.isError
-                        ? 'bg-red-50 text-red-800 border border-red-200'
                         : 'bg-white border border-neutral-200 text-neutral-950'
                     }`}
                   >
@@ -483,7 +360,7 @@ export default function AiDoctor() {
                     </div>
                     {m.modelUsed && (
                       <div className="mt-2 pt-1.5 border-t border-neutral-200 text-[11px] font-mono text-neutral-500">
-                        Clinical model: {m.modelUsed}
+                        {m.modelUsed}
                       </div>
                     )}
                   </div>
@@ -523,12 +400,6 @@ export default function AiDoctor() {
                   {prompt}
                 </button>
               ))}
-            </div>
-          )}
-
-          {errorMsg && (
-            <div className="px-4 py-2 bg-red-50 border-t border-red-200 text-xs text-red-700" role="alert">
-              {errorMsg}
             </div>
           )}
 

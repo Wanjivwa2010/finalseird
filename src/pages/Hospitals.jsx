@@ -20,6 +20,7 @@ import {
   Store,
   Lock,
 } from 'lucide-react'
+import { sanitizeSafeUrl } from '../lib/security.js'
 import {
   HOSPITALS_DIRECTORY,
   HOSPITAL_PROVINCES,
@@ -799,9 +800,9 @@ export default function Hospitals() {
           {DATASET_SOURCES.map((src) => (
             <a
               key={src.name}
-              href={src.url}
+              href={sanitizeSafeUrl(src.url)}
               target="_blank"
-              rel="noreferrer"
+              rel="noopener noreferrer"
               className="p-3.5 bg-[var(--bg)] border border-[var(--border)] rounded-xl hover:border-[var(--accent)] transition-colors flex flex-col justify-between gap-2"
             >
               <div>

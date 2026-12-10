@@ -90,7 +90,17 @@ export default function RunDetail() {
 
       {showAi && (
         <div className="mb-8">
-          <GeminiChat simulationContext={result} />
+          <GeminiChat
+            simulationContext={{
+              ...result,
+              disease: result.disease ?? run.disease,
+              population: result.population ?? run.population,
+              r0: result.r0 ?? run.r0,
+              beta: result.beta ?? run.beta,
+              gamma: result.gamma ?? run.gamma,
+              mu: result.mu ?? run.mu,
+            }}
+          />
         </div>
       )}
 

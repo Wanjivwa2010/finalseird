@@ -10,11 +10,20 @@
         "email": { "type": "string", "format": "email" },
         "role": {
           "type": "string",
-          "enum": ["individual", "health_official", "ngo", "researcher"],
-          "description": "Account access tier; predictive SEIRD access requires health_official, ngo, or researcher."
+          "enum": ["individual", "health_official", "ngo", "researcher", "clinical_staff"],
+          "description": "Account access tier; predictive SEIRD access requires health_official, ngo, or researcher; clinical_staff requires admin verification."
         },
         "organization": { "type": "string", "description": "Hospital, ministry, NGO, or research institution" },
         "credential_id": { "type": "string", "description": "Institutional or professional identifier" },
+        "medical_license": { "type": "string", "description": "Medical council registration ID (HPCZ/GNC/PMRA)" },
+        "cadre": { "type": "string" },
+        "department": { "type": "string" },
+        "province": { "type": "string" },
+        "district": { "type": "string" },
+        "work_phone": { "type": "string" },
+        "verification_notes": { "type": "string" },
+        "status": { "type": "string" },
+        "staff_approval_status": { "type": "string" },
         "is_admin": { "type": "boolean" },
         "staff_verified": { "type": "boolean", "description": "Admin-verified healthcare or institutional staff status required to submit facility updates" },
         "institutional_verified": { "type": "boolean", "description": "Admin-approved institutional status required to access Sentinel Predict and SEIRD modeling" },
@@ -154,12 +163,40 @@
         "created_at": { "type": "string", "format": "date-time" }
       },
       "required": ["facility_id", "facility_name", "submitted_by", "staff_name", "staff_role", "hours", "emergency24h", "status", "created_at"]
+    },
+    "StaffApplication": {
+      "title": "StaffApplication",
+      "description": "Clinical staff registration form submission awaiting administrator verification.",
+      "type": "object",
+      "properties": {
+        "applicant_uid": { "type": "string" },
+        "full_name": { "type": "string", "maxLength": 140 },
+        "email": { "type": "string", "maxLength": 160 },
+        "hospital_name": { "type": "string", "maxLength": 180 },
+        "cadre": { "type": "string", "maxLength": 120 },
+        "department": { "type": "string", "maxLength": 120 },
+        "province": { "type": "string", "maxLength": 80 },
+        "district": { "type": "string", "maxLength": 100 },
+        "medical_license": { "type": "string", "maxLength": 100 },
+        "work_phone": { "type": "string", "maxLength": 60 },
+        "verification_notes": { "type": "string", "maxLength": 500 },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "reviewed_by": { "type": ["string", "null"] },
+        "reviewed_at": { "type": ["string", "null"], "format": "date-time" },
+        "review_note": { "type": "string", "maxLength": 300 },
+        "created_at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["applicant_uid", "full_name", "email", "hospital_name", "medical_license", "status", "created_at"]
     }
   },
   "firestore": {
     "/profiles/{userId}": {
       "schema": { "$ref": "#/entities/UserProfile" },
       "description": "User profile document keyed by Firebase Auth UID."
+    },
+    "/staff_applications/{applicationId}": {
+      "schema": { "$ref": "#/entities/StaffApplication" },
+      "description": "Clinical staff registration form requests reviewed by administrators."
     },
     "/facility_verifications/{verificationId}": {
       "schema": { "$ref": "#/entities/FacilityVerification" },

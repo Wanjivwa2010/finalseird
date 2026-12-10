@@ -46,12 +46,18 @@ function InstitutionalFooter() {
     <footer className="bg-[var(--surface)] border-t border-[var(--border)] text-[var(--text-subtle)] text-xs mt-auto">
       <div className="max-w-[1240px] mx-auto px-4 sm:px-6 py-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2">
         <span>© {year} Sentinel Institutional · Admin-Protected SEIRD Epidemiology Portal</span>
-        <div className="flex items-center gap-4">
+        <div className="flex flex-wrap items-center gap-4">
           <Link to="/terms" className="hover:text-[var(--text)] transition-colors">
             Terms of Service
           </Link>
           <Link to="/?portal=main" className="hover:text-[var(--text)] transition-colors">
             Return to Standard Portal
+          </Link>
+          <Link
+            to="/profile?tab=account#opt-out-section"
+            className="text-[var(--danger)] hover:underline font-medium transition-colors"
+          >
+            Opt out &amp; delete account
           </Link>
         </div>
       </div>

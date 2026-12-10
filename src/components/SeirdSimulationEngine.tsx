@@ -16,11 +16,18 @@ import {
   ResponsiveContainer,
   AreaChart,
   Area,
+  ReferenceLine,
 } from 'recharts'
 import { RotateCcw, Sliders, Download, Lock } from 'lucide-react'
 import { useAuth } from '../lib/AuthContext.jsx'
 import { generateSeirdCsv, downloadCsvFile } from '../lib/exportCsv'
 import { SubscriptionBillingManager } from './SubscriptionBillingManager'
+import {
+  DEFAULT_OUTBREAK_THRESHOLDS,
+  evaluateOutbreakAlerts,
+  OutbreakAlertThresholds,
+} from '../lib/outbreakAlerts'
+import { OutbreakAlertBanner } from './OutbreakAlertBanner'
 
 const DISEASE_PRESETS: Record<
   string,
@@ -93,11 +100,16 @@ export function SeirdSimulationEngine() {
 
   const [billingOpen, setBillingOpen] = useState(false)
   const [billingContext, setBillingContext] = useState('Pro feature')
+  const [thresholds, setThresholds] = useState<OutbreakAlertThresholds>(DEFAULT_OUTBREAK_THRESHOLDS)
   const { isSubscribed } = useAuth()
 
   const simulation: SeirdSimulationResult = useMemo(() => {
     return simulateSeird(params)
   }, [params])
+
+  const alertEvaluation = useMemo(() => {
+    return evaluateOutbreakAlerts(simulation, thresholds)
+  }, [simulation, thresholds])
 
   const handlePresetSelect = (presetKey: string) => {
     setSelectedPreset(presetKey)
@@ -234,6 +246,15 @@ export function SeirdSimulationEngine() {
         </div>
       </div>
 
+      <OutbreakAlertBanner
+        evaluation={alertEvaluation}
+        thresholds={thresholds}
+        onThresholdsChange={setThresholds}
+        contextTag="Live slider telemetry"
+        vaccinationRate={params.vaccinationRate ?? 0}
+        onApplyMitigation={() => handleParamChange('vaccinationRate', 0.01)}
+      />
+
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 bg-white rounded-lg border border-neutral-200 divide-y sm:divide-y-0 sm:divide-x divide-neutral-200">
         <MetricCell
           label="Basic R₀"
@@ -363,6 +384,17 @@ export function SeirdSimulationEngine() {
                     labelFormatter={(d) => `Day ${d}`}
                   />
                   <Legend wrapperStyle={{ fontSize: 12, paddingTop: 6 }} />
+                  <ReferenceLine
+                    y={Math.round((params.population * thresholds.peakShareCriticalPct) / 100)}
+                    stroke="#b91c1c"
+                    strokeDasharray="4 4"
+                    label={{
+                      value: `${thresholds.peakShareCriticalPct}% alert threshold`,
+                      position: 'insideTopRight',
+                      fill: '#b91c1c',
+                      fontSize: 10,
+                    }}
+                  />
                   <Line type="monotone" dataKey="S" name="Susceptible (S)" stroke="#525252" strokeWidth={2} dot={false} />
                   <Line type="monotone" dataKey="E" name="Exposed (E)" stroke="#d97706" strokeWidth={2} dot={false} />
                   <Line type="monotone" dataKey="I" name="Infectious (I)" stroke="#dc2626" strokeWidth={2.5} dot={false} />
@@ -400,6 +432,17 @@ export function SeirdSimulationEngine() {
                     labelFormatter={(d) => `Day ${d}`}
                   />
                   <Legend wrapperStyle={{ fontSize: 12, paddingTop: 6 }} />
+                  <ReferenceLine
+                    y={1}
+                    stroke="#b45309"
+                    strokeDasharray="4 4"
+                    label={{
+                      value: 'R_eff = 1.0 threshold',
+                      position: 'insideTopRight',
+                      fill: '#b45309',
+                      fontSize: 10,
+                    }}
+                  />
                   <Line type="monotone" dataKey="rEff" name="Effective R_eff(t)" stroke="#dc2626" strokeWidth={2.5} dot={false} />
                   <Line type="monotone" dataKey="betaEff" name="Effective β_eff(t)" stroke="#047857" strokeWidth={2} dot={false} />
                 </LineChart>

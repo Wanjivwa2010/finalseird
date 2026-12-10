@@ -8,6 +8,10 @@ import {
   signOut,
   onAuthStateChanged,
   updateProfile,
+  deleteUser,
+  EmailAuthProvider,
+  reauthenticateWithCredential,
+  reauthenticateWithPopup,
 } from 'firebase/auth'
 import {
   getFirestore,
@@ -105,6 +109,10 @@ export {
   signOut,
   onAuthStateChanged,
   updateProfile,
+  deleteUser,
+  EmailAuthProvider,
+  reauthenticateWithCredential,
+  reauthenticateWithPopup,
   doc,
   getDoc,
   setDoc,

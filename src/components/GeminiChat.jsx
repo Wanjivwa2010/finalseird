@@ -2,7 +2,6 @@ import React, { useState, useRef, useEffect } from 'react'
 import { Bot, User, Send, RefreshCw, Trash2 } from 'lucide-react'
 import { useAuth } from '../lib/AuthContext.jsx'
 import { generateBuiltInAdvisory } from '../lib/builtinEpidemiologyAdvisory.ts'
-import { fetchAiEndpoint } from '../lib/aiClient.js'
 
 const INITIAL_EPI_MESSAGE = {
   role: 'assistant',
@@ -12,7 +11,7 @@ const INITIAL_EPI_MESSAGE = {
 
 export function GeminiChat({ simulationContext }) {
   const { user, isAdmin } = useAuth()
-  const storageKey = `sentinel_institutional_chat_history_v1_${user?.uid || 'admin'}`
+  const storageKey = `sentinel_institutional_local_chat_v1_${user?.uid || 'admin'}`
   const [messages, setMessages] = useState(() => {
     if (!isAdmin) return [INITIAL_EPI_MESSAGE]
     try {
@@ -29,9 +28,6 @@ export function GeminiChat({ simulationContext }) {
   const [input, setInput] = useState('')
   const [loading, setLoading] = useState(false)
   const [role, setRole] = useState('epidemiologist')
-  const [chatMode, setChatMode] = useState('cloud')
-  const [cloudAvailable, setCloudAvailable] = useState(true)
-  const [modelType, setModelType] = useState('fast')
   const messagesEndRef = useRef(null)
 
   useEffect(() => {
@@ -43,24 +39,6 @@ export function GeminiChat({ simulationContext }) {
     }
   }, [messages, storageKey, isAdmin])
 
-  useEffect(() => {
-    let active = true
-    fetch('/api/health', { credentials: 'same-origin', cache: 'no-store' })
-      .then((r) => (r.ok ? r.json() : null))
-      .then((info) => {
-        if (!active || !info) return
-        const configured = Boolean(info.aiConfigured)
-        setCloudAvailable(configured)
-        if (configured) {
-          setChatMode('cloud')
-        }
-      })
-      .catch(() => {})
-    return () => {
-      active = false
-    }
-  }, [])
-
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
   }
@@ -69,7 +47,7 @@ export function GeminiChat({ simulationContext }) {
     scrollToBottom()
   }, [messages, loading])
 
-  async function handleSend(e) {
+  function handleSend(e) {
     if (e) e.preventDefault()
     if (!input.trim() || loading) return
 
@@ -79,63 +57,14 @@ export function GeminiChat({ simulationContext }) {
     setInput('')
     setLoading(true)
 
-    if (chatMode === 'local') {
-      setTimeout(() => {
-        const reply = generateBuiltInAdvisory(userMessage.content, simulationContext, role)
-        setMessages((prev) => [
-          ...prev,
-          { role: 'assistant', content: reply, modelUsed: 'Local Epidemiology Advisor' },
-        ])
-        setLoading(false)
-      }, 150)
-      return
-    }
-
-    try {
-      const res = await fetchAiEndpoint('/api/ai/chat', {
-        messages: updatedMessages.filter((m) => !m.isError),
-        role,
-        modelType,
-        simulationContext,
-      })
-
-      const contentType = res.headers.get('content-type') || ''
-      const rawText = await res.text()
-      let data = {}
-      if (contentType.includes('application/json') || rawText.trim().startsWith('{')) {
-        try {
-          data = JSON.parse(rawText)
-        } catch {
-          data = {}
-        }
-      }
-
-      if (!res.ok || !data.reply) {
-        const msg =
-          data.error ||
-          (!contentType.includes('application/json') && res.ok
-            ? 'AI endpoint returned an HTML page instead of JSON. Ensure the backend server is active and GEMINI_API_KEY is configured in Settings > Secrets.'
-            : `AI request failed with status ${res.status}.`)
-        setMessages((prev) => [
-          ...prev,
-          { role: 'assistant', content: `Unable to reach epidemiology assistant: ${msg}`, isError: true },
-        ])
-        return
-      }
-
+    setTimeout(() => {
+      const reply = generateBuiltInAdvisory(userMessage.content, simulationContext, role)
       setMessages((prev) => [
         ...prev,
-        { role: 'assistant', content: data.reply, modelUsed: data.model },
+        { role: 'assistant', content: reply, modelUsed: 'Local Epidemiology Advisor' },
       ])
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Network connection error.'
-      setMessages((prev) => [
-        ...prev,
-        { role: 'assistant', content: `Connection error: ${msg}`, isError: true },
-      ])
-    } finally {
       setLoading(false)
-    }
+    }, 120)
   }
 
   const promptSuggestions = [
@@ -153,23 +82,11 @@ export function GeminiChat({ simulationContext }) {
             Epidemiology assistant
           </h3>
           <p className="text-xs text-neutral-400">
-            Multi-turn disease dynamics &amp; policy advisor
+            Built-in SEIRD dynamics &amp; policy advisor
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <select
-            value={chatMode}
-            onChange={(e) => setChatMode(e.target.value)}
-            aria-label="Assistant mode"
-            className="text-xs bg-neutral-900 border border-neutral-700 text-neutral-100 rounded-md px-2.5 py-1.5 focus:outline-none focus:border-emerald-500"
-          >
-            <option value="local">Local Advisor</option>
-            <option value="cloud">
-              {cloudAvailable ? 'Cloud AI (Gemini)' : 'Cloud AI (Requires Key)'}
-            </option>
-          </select>
-
           <select
             value={role}
             onChange={(e) => setRole(e.target.value)}
@@ -180,19 +97,6 @@ export function GeminiChat({ simulationContext }) {
             <option value="policy_advisor">Role: Policy advisor</option>
             <option value="math_educator">Role: Math educator</option>
           </select>
-
-          {chatMode === 'cloud' && (
-            <select
-              value={modelType}
-              onChange={(e) => setModelType(e.target.value)}
-              aria-label="Model tier"
-              className="text-xs bg-neutral-900 border border-neutral-700 text-neutral-100 rounded-md px-2.5 py-1.5 focus:outline-none focus:border-emerald-500"
-            >
-              <option value="fast">Gemini Flash (Fast)</option>
-              <option value="general">Standard (Gemini 4 Hydrogen)</option>
-              <option value="deep">Deep Reasoning (XHigh)</option>
-            </select>
-          )}
 
           <button
             type="button"
@@ -223,8 +127,6 @@ export function GeminiChat({ simulationContext }) {
                 className={`max-w-[82%] rounded-lg px-4 py-3 text-sm leading-relaxed ${
                   isUser
                     ? 'bg-neutral-900 text-neutral-50'
-                    : m.isError
-                    ? 'bg-red-50 text-red-800 border border-red-200'
                     : 'bg-white border border-neutral-200 text-neutral-950'
                 }`}
               >
@@ -233,7 +135,7 @@ export function GeminiChat({ simulationContext }) {
                 </div>
                 {m.modelUsed && (
                   <div className="mt-2 pt-1.5 border-t border-neutral-200 text-[11px] font-mono text-neutral-500">
-                    Model: {m.modelUsed}
+                    {m.modelUsed}
                   </div>
                 )}
               </div>

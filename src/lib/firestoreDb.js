@@ -14,6 +14,7 @@ import {
   OperationType,
   handleFirestoreError,
 } from './firebase'
+import { assertNoScriptInjection, sanitizePlainText } from './security.js'
 
 // SIMULATION RUNS (Health Officials, NGOs, Researchers & Admins only)
 export async function saveSimulationRun(userId, runData) {
@@ -95,12 +96,13 @@ export async function deleteSimulationRun(id) {
 
 // PERSONAL E-HEALTH RECORDS (Vitals, Triage, Medications, Wellness)
 export async function saveHealthRecord(userId, record) {
+  assertNoScriptInjection({ title: record?.title, summary: record?.summary })
   const recordsRef = collection(db, 'health_records')
   const newDoc = {
     user_id: userId,
     record_type: record.record_type,
-    title: record.title,
-    summary: record.summary || '',
+    title: sanitizePlainText(record.title, 160),
+    summary: sanitizePlainText(record.summary || '', 600),
     data: record.data || {},
     created_at: new Date().toISOString(),
   }
@@ -284,13 +286,14 @@ export async function getSupportThreads(userId, isAdmin = false) {
 }
 
 export async function createSupportThread(userId, subject, category, initialMessage, userEmail) {
+  assertNoScriptInjection({ subject, category, initialMessage })
   try {
     const threadsRef = collection(db, 'support_threads')
     const newThread = {
       user_id: userId,
-      user_email: userEmail || '',
-      subject,
-      category: category || 'General',
+      user_email: sanitizePlainText(userEmail || '', 160),
+      subject: sanitizePlainText(subject, 160),
+      category: sanitizePlainText(category || 'General', 80) || 'General',
       status: 'open',
       created_at: new Date().toISOString(),
       updated_at: new Date().toISOString(),
@@ -301,8 +304,8 @@ export async function createSupportThread(userId, subject, category, initialMess
     await addDoc(msgsRef, {
       thread_id: tRef.id,
       sender: userId,
-      sender_email: userEmail || '',
-      body: initialMessage,
+      sender_email: sanitizePlainText(userEmail || '', 160),
+      body: sanitizePlainText(initialMessage, 2000),
       created_at: new Date().toISOString(),
     })
 
@@ -325,13 +328,14 @@ export async function getSupportMessages(threadId) {
 }
 
 export async function addSupportMessage(threadId, senderId, body, senderEmail) {
+  assertNoScriptInjection({ body })
   try {
     const msgsRef = collection(db, 'support_messages')
     const newMsg = {
       thread_id: threadId,
       sender: senderId,
-      sender_email: senderEmail || '',
-      body,
+      sender_email: sanitizePlainText(senderEmail || '', 160),
+      body: sanitizePlainText(body, 2000),
       created_at: new Date().toISOString(),
     }
     const ref = await addDoc(msgsRef, newMsg)
@@ -399,22 +403,23 @@ export async function activateUserSubscription(userId, days = 365) {
 // FACILITY VERIFICATION REQUESTS (Verified Staff Submit -> Admin Approves/Rejects)
 export async function submitFacilityVerificationRequest(userId, payload) {
   if (!userId) throw new Error('Account sign-in required.')
+  assertNoScriptInjection(payload)
   const refCol = collection(db, 'facility_verifications')
   const now = new Date().toISOString()
   const cleanDoc = {
-    facility_id: String(payload.facility_id || '').slice(0, 120),
-    facility_name: String(payload.facility_name || '').slice(0, 160),
-    province: String(payload.province || '').slice(0, 80),
+    facility_id: sanitizePlainText(payload.facility_id || '', 120),
+    facility_name: sanitizePlainText(payload.facility_name || '', 160),
+    province: sanitizePlainText(payload.province || '', 80),
     submitted_by: userId,
-    staff_name: String(payload.staff_name || 'Verified Staff').slice(0, 120),
-    staff_role: String(payload.staff_role || 'Hospital Administrator').slice(0, 80),
-    organization: String(payload.organization || '').slice(0, 140),
-    credential_id: String(payload.credential_id || '').slice(0, 80),
-    phone: String(payload.phone || '').slice(0, 40),
-    hours: String(payload.hours || 'Open 24/7').slice(0, 100),
-    beds: String(payload.beds || '').slice(0, 20),
+    staff_name: sanitizePlainText(payload.staff_name || 'Verified Staff', 120),
+    staff_role: sanitizePlainText(payload.staff_role || 'Hospital Administrator', 80),
+    organization: sanitizePlainText(payload.organization || '', 140),
+    credential_id: sanitizePlainText(payload.credential_id || '', 80),
+    phone: sanitizePlainText(payload.phone || '', 40),
+    hours: sanitizePlainText(payload.hours || 'Open 24/7', 100),
+    beds: sanitizePlainText(payload.beds || '', 20),
     emergency24h: Boolean(payload.emergency24h),
-    notes: String(payload.notes || '').slice(0, 400),
+    notes: sanitizePlainText(payload.notes || '', 400),
     status: 'pending',
     reviewed_by: null,
     reviewed_at: null,
@@ -480,5 +485,131 @@ export async function reviewFacilityVerificationRequest(requestId, adminUid, dec
     })
   } catch (err) {
     handleFirestoreError(err, OperationType.UPDATE, `facility_verifications/${requestId}`)
+  }
+}
+
+// CLINICAL STAFF APPLICATION FORMS (Applicants Submit -> Admin Reviews & Approves/Rejects)
+export async function submitStaffApplication(userId, payload) {
+  if (!userId) throw new Error('Account sign-in required.')
+  assertNoScriptInjection(payload)
+  const refCol = collection(db, 'staff_applications')
+  const now = new Date().toISOString()
+  const cleanDoc = {
+    applicant_uid: userId,
+    full_name: sanitizePlainText(payload.full_name || 'Clinical Staff Applicant', 140),
+    email: sanitizePlainText(payload.email || '', 160),
+    hospital_name: sanitizePlainText(payload.hospital_name || 'Health Facility', 180),
+    cadre: sanitizePlainText(payload.cadre || '', 120),
+    department: sanitizePlainText(payload.department || '', 120),
+    province: sanitizePlainText(payload.province || '', 80),
+    district: sanitizePlainText(payload.district || '', 100),
+    medical_license: sanitizePlainText(payload.medical_license || '', 100),
+    work_phone: sanitizePlainText(payload.work_phone || '', 60),
+    verification_notes: sanitizePlainText(payload.verification_notes || '', 500),
+    status: 'pending',
+    reviewed_by: null,
+    reviewed_at: null,
+    created_at: now,
+  }
+  try {
+    const docRef = await addDoc(refCol, cleanDoc)
+    return { id: docRef.id, ...cleanDoc }
+  } catch (err) {
+    handleFirestoreError(err, OperationType.CREATE, 'staff_applications')
+  }
+}
+
+export async function getMyStaffApplications(userId) {
+  if (!userId) return []
+  try {
+    const refCol = collection(db, 'staff_applications')
+    const q = query(refCol, where('applicant_uid', '==', userId), limit(25))
+    const snap = await getDocs(q)
+    return snap.docs
+      .map((d) => ({ id: d.id, ...d.data() }))
+      .sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0))
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, 'staff_applications')
+  }
+}
+
+export async function getAllStaffApplications() {
+  try {
+    const refCol = collection(db, 'staff_applications')
+    const snap = await getDocs(query(refCol, limit(200)))
+    return snap.docs
+      .map((d) => ({ id: d.id, ...d.data() }))
+      .sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0))
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, 'staff_applications')
+  }
+}
+
+export async function reviewStaffApplication(
+  applicationId,
+  applicantUid,
+  adminUid,
+  decision,
+  reviewNote = ''
+) {
+  if (!['approved', 'rejected'].includes(decision)) {
+    throw new Error('Invalid review decision.')
+  }
+  const now = new Date().toISOString()
+  try {
+    if (applicationId) {
+      await updateDoc(doc(db, 'staff_applications', applicationId), {
+        status: decision,
+        reviewed_by: adminUid,
+        reviewed_at: now,
+        review_note: String(reviewNote || '').slice(0, 300),
+      })
+    }
+    if (applicantUid) {
+      await updateDoc(doc(db, 'profiles', applicantUid), {
+        role: decision === 'approved' ? 'clinical_staff' : 'individual',
+        staff_verified: decision === 'approved',
+        status: decision === 'approved' ? 'active' : 'rejected',
+        staff_approval_status: decision,
+        updated_at: now,
+      })
+    }
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, `staff_applications/${applicationId || applicantUid}`)
+  }
+}
+
+// USER OPT-OUT: Delete user-owned Firestore documents and profile before Firebase Auth account deletion
+async function deleteCollectionDocsByOwner(collectionName, ownerField, userId) {
+  try {
+    const colRef = collection(db, collectionName)
+    const snap = await getDocs(query(colRef, where(ownerField, '==', userId), limit(200)))
+    for (const d of snap.docs) {
+      try {
+        await deleteDoc(doc(db, collectionName, d.id))
+      } catch {
+        // Skip protected/non-deletable individual records (e.g. already-approved directory updates)
+      }
+    }
+  } catch {
+    // Collection query may be empty or restricted for non-admin roles
+  }
+}
+
+export async function deleteUserAccountFirestoreData(userId) {
+  if (!userId) throw new Error('User ID is required for account deletion.')
+  await Promise.all([
+    deleteCollectionDocsByOwner('health_records', 'user_id', userId),
+    deleteCollectionDocsByOwner('staff_applications', 'applicant_uid', userId),
+    deleteCollectionDocsByOwner('support_messages', 'sender', userId),
+    deleteCollectionDocsByOwner('support_threads', 'user_id', userId),
+    deleteCollectionDocsByOwner('facility_verifications', 'submitted_by', userId),
+    deleteCollectionDocsByOwner('simulation_runs', 'owner', userId),
+  ])
+
+  try {
+    await deleteDoc(doc(db, 'profiles', userId))
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, `profiles/${userId}`)
   }
 }

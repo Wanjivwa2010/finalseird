@@ -16,6 +16,8 @@ import { SeirdSimulationEngine } from '../components/SeirdSimulationEngine.tsx'
 import { SpatialAreaMap } from '../components/SpatialAreaMap.tsx'
 import { SubscriptionBillingManager } from '../components/SubscriptionBillingManager'
 import InstitutionPicker from '../components/InstitutionPicker.jsx'
+import { OutbreakAlertBanner } from '../components/OutbreakAlertBanner'
+import { DEFAULT_OUTBREAK_THRESHOLDS, evaluateOutbreakAlerts } from '../lib/outbreakAlerts'
 import { downloadCsvFile } from '../lib/exportCsv'
 import {
   Play,
@@ -93,6 +95,7 @@ export default function Simulate() {
   const [activeTab, setActiveTab] = useState('chart') // 'chart' | 'engine' | 'map' | 'ai' | 'field' | 'compare'
   const [billingOpen, setBillingOpen] = useState(false)
   const [billingContext, setBillingContext] = useState('Pro feature')
+  const [alertThresholds, setAlertThresholds] = useState(DEFAULT_OUTBREAK_THRESHOLDS)
   const { user, profile, isAdmin, isSubscribed } = useAuth()
 
   // Admin-Isolated Field Reporting & Multi-District Compare State
@@ -127,6 +130,59 @@ export default function Simulate() {
       }))
     }
   }, [location.state])
+
+  const livePreviewResult = useMemo(() => {
+    const pop = Number(form.population)
+    const initI = Number(form.initial_infected)
+    const initE = Number(form.initial_exposed) || 0
+    const days = Number(form.days)
+    if (!Number.isFinite(pop) || pop < 2 || !Number.isFinite(days) || days < 1) return null
+    if (!Number.isFinite(initI) || initI < 1 || initI + initE >= pop) return null
+    return runSimulation({
+      location: form.location,
+      disease: form.disease,
+      population: pop,
+      initialInfected: initI,
+      initialExposed: initE,
+      days: Math.min(365, days),
+      beta: Number(form.beta) || 0,
+      gamma: Number(form.gamma) || 0,
+      sigma: Number(form.sigma) || 0,
+      mu: Number(form.mu) || 0,
+      vaccinationRate: Number(form.vaccination_rate) || 0,
+      weatherAmplitude: Number(form.weather_amplitude) || 0,
+      campusAreaM2: Number(form.campus_area_m2) || 2500,
+      method: form.method || 'rk4',
+    })
+  }, [form])
+
+  const alertEvaluation = useMemo(() => {
+    return evaluateOutbreakAlerts(livePreviewResult || result, alertThresholds)
+  }, [livePreviewResult, result, alertThresholds])
+
+  const handleApplyVaccinationMitigation = () => {
+    const nextForm = { ...form, vaccination_rate: 0.01 }
+    setForm(nextForm)
+    if (result) {
+      const nextRes = runSimulation({
+        location: nextForm.location,
+        disease: nextForm.disease,
+        population: Number(nextForm.population),
+        initialInfected: Number(nextForm.initial_infected),
+        initialExposed: Number(nextForm.initial_exposed) || 0,
+        days: Number(nextForm.days),
+        beta: Number(nextForm.beta),
+        gamma: Number(nextForm.gamma),
+        sigma: Number(nextForm.sigma),
+        mu: Number(nextForm.mu),
+        vaccinationRate: 0.01,
+        weatherAmplitude: Number(nextForm.weather_amplitude),
+        campusAreaM2: Number(nextForm.campus_area_m2),
+        method: nextForm.method,
+      })
+      setResult(nextRes)
+    }
+  }
 
   const districtComparisons = useMemo(() => {
     const preset = DISEASES[compareDisease] || DISEASES.Malaria
@@ -696,6 +752,17 @@ export default function Simulate() {
         </form>
 
         <div className="space-y-6">
+          {activeTab === 'chart' && (
+            <OutbreakAlertBanner
+              evaluation={alertEvaluation}
+              thresholds={alertThresholds}
+              onThresholdsChange={setAlertThresholds}
+              contextTag={result ? 'Live model telemetry' : 'Live parameter preview'}
+              vaccinationRate={Number(form.vaccination_rate) || 0}
+              onApplyMitigation={handleApplyVaccinationMitigation}
+            />
+          )}
+
           {activeTab === 'ai' ? (
             <GeminiChat simulationContext={result || form} />
           ) : !result ? (
@@ -774,7 +841,13 @@ export default function Simulate() {
                       </button>
                     </div>
                   )}
-                  <SeirdChart result={result} />
+                  <SeirdChart
+                    result={result}
+                    alertThresholdCount={Math.round(
+                      (Number(result.population) * alertThresholds.peakShareCriticalPct) / 100
+                    )}
+                    alertThresholdPct={alertThresholds.peakShareCriticalPct}
+                  />
                 </div>
               </div>
 

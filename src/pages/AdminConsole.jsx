@@ -8,6 +8,8 @@ import {
   updateProfileAdmin,
   getAllFacilityVerificationRequests,
   reviewFacilityVerificationRequest,
+  getAllStaffApplications,
+  reviewStaffApplication,
 } from '../lib/firestoreDb.js'
 import { db, collection, getDocs, updateDoc, doc } from '../lib/firebase.js'
 import { useAuth } from '../lib/AuthContext.jsx'
@@ -39,6 +41,7 @@ export default function AdminConsole() {
   const [threads, setThreads] = useState(null)
   const [profiles, setProfiles] = useState(null)
   const [facilityRequests, setFacilityRequests] = useState(null)
+  const [staffApplications, setStaffApplications] = useState(null)
   const [note, setNote] = useState('')
   const [durationDays, setDurationDays] = useState(365)
   const [creating, setCreating] = useState(false)
@@ -47,16 +50,18 @@ export default function AdminConsole() {
   const loadAll = async () => {
     try {
       setError('')
-      const [allKeys, allThreads, allProfiles, allVerifications] = await Promise.all([
+      const [allKeys, allThreads, allProfiles, allVerifications, allStaffApps] = await Promise.all([
         getProductKeys(),
         getSupportThreads(null, true),
         getAllProfiles(),
         getAllFacilityVerificationRequests(),
+        getAllStaffApplications(),
       ])
       setKeys(allKeys)
       setThreads(allThreads)
       setProfiles(allProfiles)
       setFacilityRequests(allVerifications)
+      setStaffApplications(allStaffApps)
 
       const paySnap = await getDocs(collection(db, 'mock_payments'))
       setPayments(paySnap.docs.map((d) => ({ id: d.id, ...d.data() })))
@@ -149,17 +154,19 @@ export default function AdminConsole() {
     }
   }
 
-  const handleReviewClinicalStaff = async (userId, approve) => {
+  const handleReviewClinicalStaff = async (applicationId, applicantUid, approve) => {
+    if (!user?.uid) return
     try {
       setError('')
-      if (approve) {
-        await updateProfileAdmin(userId, { staff_verified: true })
-      } else {
-        await updateProfileAdmin(userId, { role: 'individual', staff_verified: false })
-      }
+      await reviewStaffApplication(
+        applicationId,
+        applicantUid,
+        user.uid,
+        approve ? 'approved' : 'rejected'
+      )
       await loadAll()
     } catch (err) {
-      setError(err.message || 'Failed to review clinical staff account')
+      setError(err.message || 'Failed to review clinical staff application')
     }
   }
 
@@ -251,63 +258,93 @@ export default function AdminConsole() {
         )}
       </Section>
 
-      <Section title="Pending clinical staff signup approvals" icon={ShieldCheck}>
-        {profiles === null ? (
-          <p className="text-xs font-mono text-neutral-600">Loading accounts…</p>
+      <Section title="Clinical staff application forms" icon={ShieldCheck}>
+        {staffApplications === null || profiles === null ? (
+          <p className="text-xs font-mono text-neutral-600">Loading staff application forms…</p>
         ) : (
           (() => {
-            const pendingStaff = profiles.filter(
-              (p) => p.role === 'clinical_staff' && !p.staff_verified && !p.is_admin
-            )
-            if (pendingStaff.length === 0) {
-              return <p className="text-xs text-neutral-600">No pending clinical staff signup requests.</p>
+            const apps = Array.isArray(staffApplications) ? staffApplications : []
+            const appUids = new Set(apps.map((a) => a.applicant_uid).filter(Boolean))
+            const legacyPendingProfiles = profiles
+              .filter((p) => p.role === 'clinical_staff' && !p.staff_verified && !p.is_admin && !appUids.has(p.id))
+              .map((p) => ({
+                id: null,
+                applicant_uid: p.id,
+                full_name: p.username || 'Clinical Staff Applicant',
+                email: p.email || p.id,
+                hospital_name: p.organization || 'Not provided',
+                cadre: p.cadre || 'Clinical Staff',
+                department: p.department || '',
+                province: p.province || '',
+                district: p.district || '',
+                medical_license: p.medical_license || p.credential_id || 'Not specified',
+                work_phone: p.work_phone || '',
+                verification_notes: p.verification_notes || '',
+                status: 'pending',
+                created_at: p.created_at || '',
+              }))
+            const combined = [...apps, ...legacyPendingProfiles]
+            if (combined.length === 0) {
+              return <p className="text-xs text-neutral-600">No clinical staff application forms submitted yet.</p>
             }
             return (
               <div className="field-card divide-y divide-neutral-200 overflow-x-auto">
-                {pendingStaff.map((p) => (
-                  <div key={p.id} className="flex items-center justify-between gap-4 p-3.5 text-xs">
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <span className="font-semibold text-neutral-950">{p.username}</span>
-                        <span className="text-neutral-500 font-mono">({p.email || p.id})</span>
-                        <span className="px-2 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 font-mono text-[10px]">
-                          Pending Clinical Staff
+                {combined.map((app, idx) => (
+                  <div key={app.id || app.applicant_uid || idx} className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 text-xs">
+                    <div className="space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-semibold text-neutral-950 text-sm">{app.full_name}</span>
+                        <span className="text-neutral-500 font-mono">({app.email || app.applicant_uid})</span>
+                        <span
+                          className={`px-2 py-0.5 rounded font-mono text-[10px] uppercase border ${
+                            app.status === 'approved'
+                              ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                              : app.status === 'rejected'
+                              ? 'bg-red-50 text-red-700 border-red-200'
+                              : 'bg-amber-50 text-amber-800 border-amber-200'
+                          }`}
+                        >
+                          {app.status || 'pending'}
                         </span>
                       </div>
-                      <div className="text-neutral-600 mt-1 space-y-0.5">
-                        <div>
-                          Hospital: <strong>{p.organization || 'Not provided'}</strong>
-                          {p.department ? ` · Dept: ${p.department}` : ''}
-                          {p.province ? ` · ${p.province} Province` : ''}
-                        </div>
-                        <div className="font-mono text-[11px] text-neutral-700">
-                          Cadre: <strong>{p.cadre || 'Clinical Staff'}</strong>
-                          {' · '}
-                          Medical License: <strong className="text-emerald-800">{p.medical_license || p.credential_id || 'Not specified'}</strong>
-                          {p.work_phone ? ` · Tel: ${p.work_phone}` : ''}
-                        </div>
-                        {p.verification_notes && (
-                          <div className="text-neutral-500 italic text-[11px]">
-                            Note: &quot;{p.verification_notes}&quot;
-                          </div>
-                        )}
+                      <div className="text-neutral-700">
+                        Facility: <strong>{app.hospital_name || 'Not provided'}</strong>
+                        {app.department ? ` · Dept: ${app.department}` : ''}
+                        {app.district ? ` · ${app.district}` : ''}
+                        {app.province ? ` · ${app.province} Province` : ''}
                       </div>
+                      <div className="font-mono text-[11px] text-neutral-700">
+                        Cadre: <strong>{app.cadre || 'Clinical Staff'}</strong>
+                        {' · '}
+                        Medical License: <strong className="text-emerald-800">{app.medical_license || 'Not specified'}</strong>
+                        {app.work_phone ? ` · Tel: ${app.work_phone}` : ''}
+                        {app.created_at ? ` · Submitted: ${new Date(app.created_at).toLocaleDateString()}` : ''}
+                      </div>
+                      {app.verification_notes && (
+                        <div className="text-neutral-500 italic text-[11px]">
+                          Note: &quot;{app.verification_notes}&quot;
+                        </div>
+                      )}
                     </div>
                     <div className="flex items-center gap-2 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => handleReviewClinicalStaff(p.id, true)}
-                        className="btn-primary !min-h-[38px] !py-1.5 !px-3 text-xs"
-                      >
-                        Approve Staff
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleReviewClinicalStaff(p.id, false)}
-                        className="btn-secondary !min-h-[38px] !py-1.5 !px-3 text-xs !text-red-700"
-                      >
-                        Reject
-                      </button>
+                      {app.status !== 'approved' && (
+                        <button
+                          type="button"
+                          onClick={() => handleReviewClinicalStaff(app.id, app.applicant_uid, true)}
+                          className="btn-primary !min-h-[38px] !py-1.5 !px-3 text-xs"
+                        >
+                          Approve Staff
+                        </button>
+                      )}
+                      {app.status !== 'rejected' && (
+                        <button
+                          type="button"
+                          onClick={() => handleReviewClinicalStaff(app.id, app.applicant_uid, false)}
+                          className="btn-secondary !min-h-[38px] !py-1.5 !px-3 text-xs !text-red-700"
+                        >
+                          Reject
+                        </button>
+                      )}
                     </div>
                   </div>
                 ))}
@@ -356,6 +393,7 @@ export default function AdminConsole() {
                       className="text-[11px] font-mono px-2 py-1 rounded border border-neutral-300 bg-white text-neutral-900"
                     >
                       <option value="individual">Individual (E-Health only)</option>
+                      <option value="clinical_staff">Clinical Staff</option>
                       <option value="health_official">Health official (SEIRD)</option>
                       <option value="ngo">NGO (SEIRD)</option>
                       <option value="researcher">Researcher (SEIRD)</option>

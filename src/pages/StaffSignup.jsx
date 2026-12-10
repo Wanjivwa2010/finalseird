@@ -15,7 +15,9 @@ import {
 } from 'lucide-react'
 import { useAuth } from '../lib/AuthContext.jsx'
 import { HOSPITAL_PROVINCES } from '../lib/hospitalsDirectory.js'
-import { updateProfileAdmin } from '../lib/firestoreDb.js'
+import { updateProfileAdmin, submitStaffApplication } from '../lib/firestoreDb.js'
+import { assertNoScriptInjection, validatePasswordStrength } from '../lib/security.js'
+import { PasswordStrengthMeter } from '../components/PasswordStrengthMeter.jsx'
 
 const CADRE_OPTIONS = [
   'Medical Officer / Physician (MBChB / MBBS)',
@@ -75,14 +77,32 @@ export default function StaffSignup() {
     e.preventDefault()
     setError('')
 
-    if (password.length < 6) {
-      setError('Password must be at least 6 characters long.')
+    try {
+      assertNoScriptInjection({
+        fullName,
+        email,
+        hospitalName,
+        district,
+        medicalLicense,
+        workPhone,
+        notes,
+      })
+    } catch (secErr) {
+      setError(secErr.message)
       return
     }
 
-    if (password !== confirmPassword) {
-      setError('Passwords do not match. Please re-enter your password.')
-      return
+    if (!user) {
+      const strength = validatePasswordStrength(password, email)
+      if (!strength.valid) {
+        setError(strength.errors[0] || 'Password must be at least 10 characters with uppercase, lowercase, number, and symbol.')
+        return
+      }
+
+      if (password !== confirmPassword) {
+        setError('Passwords do not match. Please re-enter your password.')
+        return
+      }
     }
 
     if (!hospitalName.trim()) {
@@ -123,22 +143,41 @@ export default function StaffSignup() {
       staff_approval_status: 'pending',
     }
 
-    // If unauthenticated: create new account with pending status
+    // If unauthenticated: create new account with pending status + formal staff application record
     if (!user) {
-      const { profile: createdProfile, error: signErr } = await signUpWithEmail(
+      const { data: createdUser, error: signErr } = await signUpWithEmail(
         email,
         password,
         fullName.trim(),
         staffData
       )
 
-      setLoading(false)
-
       if (signErr) {
+        setLoading(false)
         setError(signErr.message || 'Registration failed. Please check your details.')
         return
       }
 
+      try {
+        await submitStaffApplication(createdUser.uid, {
+          full_name: fullName.trim(),
+          email: email.trim(),
+          hospital_name: hospitalName.trim(),
+          cadre,
+          department,
+          province,
+          district: district.trim(),
+          medical_license: medicalLicense.trim(),
+          work_phone: workPhone.trim(),
+          verification_notes: notes.trim(),
+        })
+      } catch (appErr) {
+        setLoading(false)
+        setError(appErr.message || 'Account created, but saving the application form failed.')
+        return
+      }
+
+      setLoading(false)
       setSubmittedData({
         name: fullName.trim(),
         email,
@@ -154,8 +193,20 @@ export default function StaffSignup() {
     // If authenticated user is applying to upgrade current account to clinical staff
     try {
       await updateProfileAdmin(user.uid, {
-        username: fullName.trim() || profile?.username,
+        username: fullName.trim() || profile?.username || user.email || 'Clinical Staff',
         ...staffData,
+      })
+      await submitStaffApplication(user.uid, {
+        full_name: fullName.trim() || profile?.username || user.email || 'Clinical Staff',
+        email: user.email || profile?.email || 'staff@sentinel.local',
+        hospital_name: hospitalName.trim(),
+        cadre,
+        department,
+        province,
+        district: district.trim(),
+        medical_license: medicalLicense.trim(),
+        work_phone: workPhone.trim(),
+        verification_notes: notes.trim(),
       })
       await refreshProfile()
       setLoading(false)
@@ -411,7 +462,7 @@ export default function StaffSignup() {
                 <>
                   <div>
                     <label className="field-label" htmlFor="staff-password">
-                      Create Password (6+ characters)
+                      Create Password (10+ characters, mixed case, number &amp; symbol)
                     </label>
                     <input
                       id="staff-password"
@@ -420,9 +471,10 @@ export default function StaffSignup() {
                       autoComplete="new-password"
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
-                      placeholder="••••••••"
+                      placeholder="••••••••••••"
                       className="field-input text-xs"
                     />
+                    <PasswordStrengthMeter password={password} email={email} />
                   </div>
 
                   <div>
@@ -436,7 +488,7 @@ export default function StaffSignup() {
                       autoComplete="new-password"
                       value={confirmPassword}
                       onChange={(e) => setConfirmPassword(e.target.value)}
-                      placeholder="••••••••"
+                      placeholder="••••••••••••"
                       className="field-input text-xs"
                     />
                   </div>

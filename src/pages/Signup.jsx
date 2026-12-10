@@ -1,7 +1,10 @@
 import React, { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useAuth, PREDICTIVE_ROLES } from '../lib/AuthContext.jsx'
+import { submitStaffApplication } from '../lib/firestoreDb.js'
+import { assertNoScriptInjection, validatePasswordStrength } from '../lib/security.js'
 import AuthCard from '../components/AuthCard.jsx'
+import { PasswordStrengthMeter } from '../components/PasswordStrengthMeter.jsx'
 
 const ROLE_OPTIONS = [
   {
@@ -53,8 +56,15 @@ export default function Signup() {
   const handleSubmit = async (e) => {
     e.preventDefault()
     setError('')
-    if (password.length < 6) {
-      setError('Password must be at least 6 characters.')
+    try {
+      assertNoScriptInjection({ username, email, organization, credentialId })
+    } catch (secErr) {
+      setError(secErr.message)
+      return
+    }
+    const strength = validatePasswordStrength(password, email)
+    if (!strength.valid) {
+      setError(strength.errors[0] || 'Please choose a stronger password (10+ characters with upper, lower, number, and symbol).')
       return
     }
     if (needsOrgDetails && !organization.trim()) {
@@ -62,7 +72,7 @@ export default function Signup() {
       return
     }
     setLoading(true)
-    const { profile: createdProfile, error: signErr } = await signUpWithEmail(
+    const { data: createdUser, profile: createdProfile, error: signErr } = await signUpWithEmail(
       email,
       password,
       username,
@@ -72,11 +82,30 @@ export default function Signup() {
         credential_id: credentialId,
       }
     )
-    setLoading(false)
     if (signErr) {
+      setLoading(false)
       setError(signErr.message)
       return
     }
+    if (role === 'clinical_staff' && createdUser?.uid) {
+      try {
+        await submitStaffApplication(createdUser.uid, {
+          full_name: username.trim() || email.split('@')[0],
+          email: email.trim(),
+          hospital_name: organization.trim(),
+          cadre: 'Clinical Staff',
+          department: '',
+          province: '',
+          district: '',
+          medical_license: credentialId.trim() || 'Pending credential',
+          work_phone: '',
+          verification_notes: 'Submitted via general signup form.',
+        })
+      } catch {
+        // profile still has role clinical_staff as fallback
+      }
+    }
+    setLoading(false)
     routeAfterAuth(createdProfile)
   }
 
@@ -257,8 +286,9 @@ export default function Signup() {
               className="field-input"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              placeholder="6+ characters"
+              placeholder="10+ chars, upper, lower, number, symbol"
             />
+            <PasswordStrengthMeter password={password} email={email} />
           </div>
           {error && (
             <p className="text-xs text-red-700 bg-red-50 p-2.5 rounded-md border border-red-200" role="alert">

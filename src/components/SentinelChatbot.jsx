@@ -15,14 +15,16 @@ import {
 } from 'lucide-react'
 import { useAuth } from '../lib/AuthContext.jsx'
 import { useLanguage } from '../lib/i18n.jsx'
-import { fetchAiEndpoint } from '../lib/aiClient.js'
+import { generateLocalDoctorReply } from '../lib/localDoctorBot.js'
+import { generateBuiltInAdvisory } from '../lib/builtinEpidemiologyAdvisory.ts'
 
 const STANDARD_ROLES = [
   {
     id: 'care_guide',
     label: 'Care Navigator',
+    specialty: 'general_medicine',
     greeting:
-      'Hello! I can help you navigate Sentinel tools, understand preventive health topics, or prepare for a clinic visit.',
+      'Hello! I am your offline-ready Sentinel Assistant. Ask me about Sentinel tools, symptoms, blood pressure readings, Under-5 clinics, or Zambian hospitals.',
     prompts: [
       'Which Sentinel tools help me track blood pressure and medicines?',
       'How do I prepare for a clinic visit in Lusaka?',
@@ -32,10 +34,11 @@ const STANDARD_ROLES = [
   {
     id: 'symptom_educator',
     label: 'Triage Educator',
+    specialty: 'infectious_disease',
     greeting:
       'Ask about symptom warning signs, normal blood pressure or fever ranges, and when urgent clinic care is recommended.',
     prompts: [
-      'What blood pressure numbers count as elevated or urgent?',
+      'My blood pressure reading today is 146/92 mmHg',
       'What warning signs with fever require urgent clinic care?',
       'How do I check for dehydration in adults and children?',
     ],
@@ -43,6 +46,7 @@ const STANDARD_ROLES = [
   {
     id: 'remedy_pharmacist',
     label: 'Remedies & Meds Advisor',
+    specialty: 'herbal_safety',
     greeting:
       'Ask about safe medicine adherence, Oral Rehydration Salts (ORS), or potential interactions between herbs and prescriptions.',
     prompts: [
@@ -54,6 +58,7 @@ const STANDARD_ROLES = [
   {
     id: 'maternal_peds',
     label: 'Maternal & Child Coach',
+    specialty: 'maternal_health',
     greeting:
       'Ask about antenatal wellness, pregnancy warning signs, Under-5 fever care, or routine childhood immunization milestones.',
     prompts: [
@@ -67,23 +72,18 @@ const STANDARD_ROLES = [
 const ADMIN_ROLE = {
   id: 'epidemiology_analyst',
   label: 'Epidemiology Analyst',
+  specialty: 'general_medicine',
   greeting:
-    'Ask about SEIRD compartment dynamics, R₀ thresholds, intervention timing, or regional preparedness metrics.',
+    'Ask about SEIRD compartment dynamics, R₀ thresholds, intervention timing, or numerical integration stability.',
   prompts: [
-    'How does reducing contact rate β shift peak infected timing?',
-    'Calculate the herd immunity threshold when R₀ = 4.5.',
+    'How does reducing contact rate beta shift peak infected timing?',
+    'Calculate the vaccination threshold when R₀ = 4.5.',
     'Compare Euler vs RK4 stability for steep epidemic curves.',
   ],
 }
 
-const MODEL_OPTIONS = [
-  { id: 'fast', label: 'Gemini Flash (Fast)' },
-  { id: 'general', label: 'Balanced (Gemini 4 Hydrogen)' },
-  { id: 'deep', label: 'Deep Reasoning (Hydrogen · XHigh)' },
-]
-
 function getStorageKey(uid, scope) {
-  return `sentinel_gemini_chat_v1_${scope}_${uid || 'guest'}`
+  return `sentinel_local_chat_v1_${scope}_${uid || 'guest'}`
 }
 
 export function SentinelChatbot({ isInstitutionalScope = false }) {
@@ -100,12 +100,9 @@ export function SentinelChatbot({ isInstitutionalScope = false }) {
 
   const [open, setOpen] = useState(false)
   const [role, setRole] = useState(availableRoles[0].id)
-  const [modelType, setModelType] = useState('fast')
   const [messages, setMessages] = useState([])
   const [input, setInput] = useState('')
   const [loading, setLoading] = useState(false)
-  const [streamingText, setStreamingText] = useState('')
-  const [errorMsg, setErrorMsg] = useState('')
   const [copiedIdx, setCopiedIdx] = useState(null)
 
   const endRef = useRef(null)
@@ -161,23 +158,21 @@ export function SentinelChatbot({ isInstitutionalScope = false }) {
     if (open) {
       endRef.current?.scrollIntoView({ behavior: 'smooth' })
     }
-  }, [messages, streamingText, loading, open])
+  }, [messages, loading, open])
 
   useEffect(() => {
     if (open) {
       setTimeout(() => inputRef.current?.focus(), 140)
-      fetch('/api/health', { credentials: 'same-origin', cache: 'no-store' }).catch(() => {})
     }
   }, [open])
 
-  // Do not float over the full-screen AI Doctor consultation page
+  // Do not float over the full-screen Local Doctor consultation page
   if (location.pathname === '/doctor') {
     return null
   }
 
   function handleRoleChange(nextRoleId) {
     setRole(nextRoleId)
-    setErrorMsg('')
   }
 
   function handleClearHistory() {
@@ -189,8 +184,6 @@ export function SentinelChatbot({ isInstitutionalScope = false }) {
       },
     ]
     setMessages(fresh)
-    setStreamingText('')
-    setErrorMsg('')
     try {
       localStorage.setItem(getStorageKey(user?.uid, scope), JSON.stringify(fresh))
     } catch {
@@ -208,134 +201,38 @@ export function SentinelChatbot({ isInstitutionalScope = false }) {
     }
   }
 
-  async function handleSend(e, overridePrompt) {
+  function handleSend(e, overridePrompt) {
     if (e) e.preventDefault()
     const text = (overridePrompt ?? input).trim()
     if (!text || loading) return
 
-    setErrorMsg('')
     const userMsg = { role: 'user', content: text }
     const nextHistory = [...messages, userMsg]
     setMessages(nextHistory)
     if (!overridePrompt) setInput('')
     setLoading(true)
-    setStreamingText('')
 
-    try {
-      const res = await fetchAiEndpoint(
-        '/api/ai/assistant',
-        {
-          messages: nextHistory.filter((m) => !m.isError),
-          role,
-          modelType,
-          language: lang,
-          pageContext: location.pathname,
-          stream: true,
-        },
-        { accept: 'text/event-stream' }
-      )
+    setTimeout(() => {
+      const reply =
+        role === 'epidemiology_analyst'
+          ? generateBuiltInAdvisory(text, null, 'epidemiologist')
+          : generateLocalDoctorReply({
+              messages: nextHistory,
+              specialty: activeRoleMeta.specialty,
+              role,
+              language: lang,
+            })
 
-      const contentType = res.headers.get('content-type') || ''
-
-      if (!res.ok) {
-        const errPayload = contentType.includes('application/json')
-          ? await res.json().catch(() => ({}))
-          : {}
-        const msg =
-          errPayload.error || `Assistant request failed (HTTP ${res.status}).`
-        setErrorMsg(msg)
-        setMessages((prev) => [
-          ...prev,
-          { role: 'assistant', content: msg, isError: true },
-        ])
-        return
-      }
-
-      if (contentType.includes('text/event-stream') && res.body) {
-        const reader = res.body.getReader()
-        const decoder = new TextDecoder()
-        let buffer = ''
-        let accumulated = ''
-        let usedModel = modelType === 'fast' ? 'gemini-3.1-flash-lite' : 'gemini-4-hydrogen'
-        let streamError = ''
-
-        while (true) {
-          const { done, value } = await reader.read()
-          if (done) break
-          buffer += decoder.decode(value, { stream: true })
-          const events = buffer.split('\n\n')
-          buffer = events.pop() || ''
-
-          for (const evt of events) {
-            const lines = evt.split('\n')
-            for (const line of lines) {
-              if (!line.startsWith('data:')) continue
-              const rawJson = line.slice(5).trim()
-              if (!rawJson) continue
-              try {
-                const payload = JSON.parse(rawJson)
-                if (payload.type === 'meta' && payload.model) {
-                  usedModel = payload.model
-                } else if (payload.type === 'chunk' && payload.text) {
-                  accumulated += payload.text
-                  setStreamingText(accumulated)
-                } else if (payload.type === 'done') {
-                  if (payload.reply) accumulated = payload.reply
-                  if (payload.model) usedModel = payload.model
-                } else if (payload.type === 'error') {
-                  streamError = payload.error || 'Assistant stream interrupted.'
-                }
-              } catch {
-                // skip malformed SSE line
-              }
-            }
-          }
-        }
-
-        if (streamError) {
-          setErrorMsg(streamError)
-          setMessages((prev) => [
-            ...prev,
-            { role: 'assistant', content: streamError, isError: true },
-          ])
-        } else if (accumulated.trim()) {
-          setMessages((prev) => [
-            ...prev,
-            {
-              role: 'assistant',
-              content: accumulated.trim(),
-              modelUsed: usedModel,
-              roleLabel: activeRoleMeta.label,
-            },
-          ])
-        }
-      } else {
-        const data = await res.json().catch(() => ({}))
-        if (!data.reply) {
-          throw new Error(data.error || 'Empty response from Sentinel Assistant.')
-        }
-        setMessages((prev) => [
-          ...prev,
-          {
-            role: 'assistant',
-            content: data.reply,
-            modelUsed: data.model,
-            roleLabel: activeRoleMeta.label,
-          },
-        ])
-      }
-    } catch (err) {
-      const msg =
-        err instanceof Error ? err.message : 'Network error reaching assistant.'
-      setErrorMsg(msg)
       setMessages((prev) => [
         ...prev,
-        { role: 'assistant', content: msg, isError: true },
+        {
+          role: 'assistant',
+          content: reply,
+          roleLabel: activeRoleMeta.label,
+        },
       ])
-    } finally {
       setLoading(false)
-      setStreamingText('')
-    }
+    }, 140)
   }
 
   return (
@@ -362,7 +259,7 @@ export function SentinelChatbot({ isInstitutionalScope = false }) {
                       Sentinel Assistant
                     </h2>
                     <p className="text-[11px] text-neutral-300 truncate">
-                      Multi-turn health &amp; navigation guide
+                      Offline-ready health &amp; navigation guide
                     </p>
                   </div>
                 </div>
@@ -389,29 +286,16 @@ export function SentinelChatbot({ isInstitutionalScope = false }) {
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-2">
+              <div>
                 <select
                   value={role}
                   onChange={(e) => handleRoleChange(e.target.value)}
                   aria-label="Chatbot role"
-                  className="text-[11px] bg-white/10 border border-white/15 text-white rounded-lg px-2.5 py-1.5 outline-none focus:border-emerald-400"
+                  className="w-full text-[11px] bg-white/10 border border-white/15 text-white rounded-lg px-2.5 py-1.5 outline-none focus:border-emerald-400"
                 >
                   {availableRoles.map((r) => (
                     <option key={r.id} value={r.id} className="text-neutral-900 bg-white">
                       Role: {r.label}
-                    </option>
-                  ))}
-                </select>
-
-                <select
-                  value={modelType}
-                  onChange={(e) => setModelType(e.target.value)}
-                  aria-label="Reasoning speed"
-                  className="text-[11px] bg-white/10 border border-white/15 text-white rounded-lg px-2.5 py-1.5 outline-none focus:border-emerald-400"
-                >
-                  {MODEL_OPTIONS.map((m) => (
-                    <option key={m.id} value={m.id} className="text-neutral-900 bg-white">
-                      {m.label}
                     </option>
                   ))}
                 </select>
@@ -437,18 +321,15 @@ export function SentinelChatbot({ isInstitutionalScope = false }) {
                       className={`max-w-[82%] rounded-xl px-3.5 py-2.5 text-[13px] leading-relaxed ${
                         isUser
                           ? 'bg-[var(--accent)] text-white'
-                          : m.isError
-                          ? 'bg-[var(--danger-soft)] text-[var(--danger)] border border-[rgba(185,28,28,0.2)]'
                           : 'bg-[var(--surface)] border border-[var(--border)] text-[var(--text)] shadow-xs'
                       }`}
                     >
                       <div className="whitespace-pre-wrap break-words">{m.content}</div>
 
-                      {!isUser && !m.isError && (
+                      {!isUser && (
                         <div className="mt-2 pt-1.5 border-t border-[var(--border)] flex items-center justify-between gap-2 text-[10px] font-mono text-[var(--text-subtle)]">
                           <span className="truncate">
-                            {m.roleLabel || activeRoleMeta.label}
-                            {m.modelUsed ? ` · ${m.modelUsed}` : ''}
+                            {m.roleLabel || activeRoleMeta.label} · Local Engine
                           </span>
                           <button
                             type="button"
@@ -487,14 +368,10 @@ export function SentinelChatbot({ isInstitutionalScope = false }) {
                     <Bot className="w-3.5 h-3.5" />
                   </div>
                   <div className="max-w-[82%] rounded-xl px-3.5 py-2.5 text-[13px] leading-relaxed bg-[var(--surface)] border border-[var(--border)] text-[var(--text)]">
-                    {streamingText ? (
-                      <div className="whitespace-pre-wrap break-words">{streamingText}</div>
-                    ) : (
-                      <div className="flex items-center gap-2 text-xs text-[var(--text-muted)]">
-                        <RefreshCw className="w-3.5 h-3.5 animate-spin text-[var(--accent)]" />
-                        <span>Thinking…</span>
-                      </div>
-                    )}
+                    <div className="flex items-center gap-2 text-xs text-[var(--text-muted)]">
+                      <RefreshCw className="w-3.5 h-3.5 animate-spin text-[var(--accent)]" />
+                      <span>Checking clinical guide…</span>
+                    </div>
                   </div>
                 </div>
               )}
@@ -515,15 +392,6 @@ export function SentinelChatbot({ isInstitutionalScope = false }) {
                     {prompt}
                   </button>
                 ))}
-              </div>
-            )}
-
-            {errorMsg && (
-              <div
-                role="alert"
-                className="px-3 py-1.5 bg-[var(--danger-soft)] border-t border-[rgba(185,28,28,0.2)] text-[11px] text-[var(--danger)] shrink-0"
-              >
-                {errorMsg}
               </div>
             )}
 
@@ -560,7 +428,7 @@ export function SentinelChatbot({ isInstitutionalScope = false }) {
         onClick={() => setOpen((prev) => !prev)}
         aria-expanded={open}
         aria-label={open ? 'Close Sentinel Assistant' : 'Open Sentinel Assistant'}
-        className="inline-flex items-center gap-2 rounded-full bg-[#0F1714] hover:bg-[#1A2622] text-white px-4 py-3 text-xs font-medium shadow-lg border border-white/10 transition-all min-h-[46px]"
+        className="inline-flex items-center gap-2 rounded-xl bg-[#0F1714] hover:bg-[#1A2622] text-white px-4 py-2.5 text-xs font-medium shadow-md border border-white/10 transition-colors min-h-[44px]"
       >
         {open ? (
           <>

@@ -2,6 +2,8 @@
 // (Family & Under-5 profiles, Prescription Vault, Medication Reminders, Callback Requests),
 // plus read-only cache for admin-approved facility updates and District Outbreak Reports.
 
+import { sanitizePlainText, sanitizeImageDataUrl } from './security.js'
+
 const KEYS = {
   FAMILY: 'sentinel_family_profiles_v1',
   VAULT: 'sentinel_prescription_vault_v1',
@@ -75,12 +77,12 @@ export function saveFamilyMember(userId, member) {
   const idx = list.findIndex((m) => m.id === member.id)
   const entry = {
     id: member.id || `fam-${Date.now()}`,
-    name: member.name?.trim() || 'Family Member',
-    relation: member.relation || 'Child',
-    ageGroup: member.ageGroup || 'Infant / Toddler (0–4 yrs)',
-    dob: member.dob || '',
-    bloodGroup: member.bloodGroup || 'Unknown',
-    allergies: member.allergies?.trim() || 'None recorded',
+    name: sanitizePlainText(member.name || 'Family Member', 100) || 'Family Member',
+    relation: sanitizePlainText(member.relation || 'Child', 60),
+    ageGroup: sanitizePlainText(member.ageGroup || 'Infant / Toddler (0–4 yrs)', 60),
+    dob: sanitizePlainText(member.dob || '', 20),
+    bloodGroup: sanitizePlainText(member.bloodGroup || 'Unknown', 16),
+    allergies: sanitizePlainText(member.allergies || 'None recorded', 240) || 'None recorded',
     under5Vaccines: member.under5Vaccines || [],
     growthLogs: member.growthLogs || [],
     updatedAt: new Date().toISOString(),
@@ -146,13 +148,13 @@ export function addVaultItem(userId, item) {
   const current = getVaultItems(userId)
   const entry = {
     id: `vault-${Date.now()}`,
-    memberId: item.memberId || 'self',
-    memberName: item.memberName || 'Primary Member',
-    title: item.title?.trim() || 'Clinical document',
-    category: item.category || 'Prescription',
-    facility: item.facility?.trim() || '',
-    notes: item.notes?.trim() || '',
-    imageDataUrl: item.imageDataUrl || '',
+    memberId: sanitizePlainText(item.memberId || 'self', 60),
+    memberName: sanitizePlainText(item.memberName || 'Primary Member', 100),
+    title: sanitizePlainText(item.title || 'Clinical document', 140) || 'Clinical document',
+    category: sanitizePlainText(item.category || 'Prescription', 60),
+    facility: sanitizePlainText(item.facility || '', 140),
+    notes: sanitizePlainText(item.notes || '', 500),
+    imageDataUrl: sanitizeImageDataUrl(item.imageDataUrl || ''),
     createdAt: new Date().toISOString(),
   }
   const next = [entry, ...current].slice(0, 30)
@@ -382,4 +384,35 @@ export function deleteOutbreakReport(adminUid, id, isAdmin = false) {
   const next = getOutbreakReports(adminUid, isAdmin).filter((r) => r.id !== id)
   writeJson(key, next)
   return next
+}
+
+export function purgeAllUserOfflineStores(userId) {
+  if (!userId || typeof localStorage === 'undefined') return
+  const scopedBases = [
+    KEYS.FAMILY,
+    KEYS.VAULT,
+    KEYS.REMINDERS,
+    KEYS.CALLBACKS,
+    KEYS.OUTBREAK_REPORTS,
+  ]
+  for (const base of scopedBases) {
+    try {
+      const k = scopedKey(base, userId)
+      if (k) localStorage.removeItem(k)
+    } catch {
+      // ignore storage errors
+    }
+  }
+  const extraKeys = [
+    `sentinel_local_doctor_history_v1_${userId}`,
+    `sentinel_local_chat_v1_standard_${userId}`,
+    `sentinel_local_chat_v1_institutional_${userId}`,
+  ]
+  for (const k of extraKeys) {
+    try {
+      localStorage.removeItem(k)
+    } catch {
+      // ignore storage errors
+    }
+  }
 }
