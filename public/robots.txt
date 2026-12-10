@@ -21,4 +21,4 @@ Disallow: /simulate
 Disallow: /map
 Disallow: /history
 
-Sitemap: https://sentinelhealth.vercel.app/sitemap.xml
+Sitemap: https://sentihealth.seird.workers.dev/sitemap.xml
