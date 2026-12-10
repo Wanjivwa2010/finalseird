@@ -43,7 +43,7 @@ export default defineConfig({
         maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
         globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2,json}'],
         navigateFallback: '/index.html',
-        navigateFallbackDenylist: [/^\/api\//, /robots\.txt$/, /sitemap\.xml$/],
+        navigateFallbackDenylist: [/^\/api\//, /robots\.txt$/, /sitemap\.xml$/, /google[a-z0-9]+\.html$/i],
         runtimeCaching: [
           {
             urlPattern: ({ url }) => url.pathname.startsWith('/api/'),

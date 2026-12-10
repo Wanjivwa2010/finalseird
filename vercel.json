@@ -29,7 +29,7 @@
       "destination": "/api/index.js?__path=:path*"
     },
     {
-      "source": "/((?!api/|robots\\.txt$|sitemap\\.xml$).*)",
+      "source": "/((?!api/|robots\\.txt$|sitemap\\.xml$|google04bfb3d11375c80d\\.html$).*)",
       "destination": "/index.html"
     }
   ]
