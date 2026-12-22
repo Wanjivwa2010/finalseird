@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react'
-import { useNavigate, useSearchParams, useLocation } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams, useLocation } from 'react-router-dom'
 import {
   ShieldCheck,
   Users,
@@ -10,9 +10,17 @@ import {
   UserX,
   Lock,
   AlertTriangle,
+  FileText,
+  Bell,
+  Download,
+  Upload,
+  QrCode,
+  Megaphone,
 } from 'lucide-react'
 import { useAuth } from '../lib/AuthContext.jsx'
+import { useLanguage } from '../lib/i18n.jsx'
 import { SecurePatientProfile } from '../components/SecurePatientProfile.jsx'
+import { ClinicVisitSummaryCard } from '../components/ClinicVisitSummaryCard.jsx'
 import { assertNoScriptInjection, sanitizeImageDataUrl } from '../lib/security.js'
 import {
   EPI_UNDER5_SCHEDULE,
@@ -25,23 +33,31 @@ import {
   addVaultItem,
   deleteVaultItem,
   compressImageFile,
+  computeUnder5DueStatus,
+  addReminder,
+  exportOfflineBackup,
+  importOfflineBackup,
 } from '../lib/offlineStores.js'
 
-const PROFILE_TABS = [
-  { id: 'medical', label: 'My medical profile', icon: ShieldCheck },
-  { id: 'family', label: 'Family, Under-5 & vault', icon: Users },
-  { id: 'account', label: 'Account & Opt Out', icon: UserX },
-]
+const PROFILE_TAB_IDS = ['medical', 'family', 'summary', 'account']
 
 export default function PatientProfile() {
   const { user, profile, roleLabel, optOutAndDeleteAccount } = useAuth()
+  const { t } = useLanguage()
   const navigate = useNavigate()
   const location = useLocation()
   const [searchParams, setSearchParams] = useSearchParams()
   const requestedTab = searchParams.get('tab')
   const [activeTab, setActiveTab] = useState(
-    PROFILE_TABS.some((t) => t.id === requestedTab) ? requestedTab : 'medical'
+    PROFILE_TAB_IDS.includes(requestedTab) ? requestedTab : 'medical'
   )
+
+  const profileTabs = [
+    { id: 'medical', label: t('profile_tab_medical'), icon: ShieldCheck },
+    { id: 'family', label: t('profile_tab_family'), icon: Users },
+    { id: 'summary', label: t('profile_tab_summary'), icon: FileText },
+    { id: 'account', label: t('profile_tab_account'), icon: UserX },
+  ]
   const [notice, setNotice] = useState('')
   const [errorMsg, setErrorMsg] = useState('')
   const [deleteConfirmText, setDeleteConfirmText] = useState('')
@@ -50,7 +66,7 @@ export default function PatientProfile() {
   const [deletingAccount, setDeletingAccount] = useState(false)
 
   useEffect(() => {
-    if (requestedTab && PROFILE_TABS.some((t) => t.id === requestedTab)) {
+    if (requestedTab && PROFILE_TAB_IDS.includes(requestedTab)) {
       setActiveTab(requestedTab)
     }
   }, [requestedTab])
@@ -69,6 +85,7 @@ export default function PatientProfile() {
   const [newFamName, setNewFamName] = useState('')
   const [newFamRelation, setNewFamRelation] = useState('Child (Under-5)')
   const [newFamAgeGroup, setNewFamAgeGroup] = useState('Infant / Toddler (0–4 yrs)')
+  const [newFamDob, setNewFamDob] = useState('')
   const [newFamBlood, setNewFamBlood] = useState('O+')
   const [newFamAllergies, setNewFamAllergies] = useState('')
 
@@ -95,6 +112,8 @@ export default function PatientProfile() {
     [familyMembers, activeMemberId]
   )
 
+  const under5Status = useMemo(() => computeUnder5DueStatus(activeMember), [activeMember])
+
   const handleAddFamilyMember = (e) => {
     e.preventDefault()
     if (!user?.uid || !newFamName.trim()) return
@@ -109,12 +128,14 @@ export default function PatientProfile() {
       name: newFamName,
       relation: newFamRelation,
       ageGroup: newFamAgeGroup,
+      dob: newFamDob,
       bloodGroup: newFamBlood,
       allergies: newFamAllergies || 'None recorded',
     })
     setFamilyMembers(next)
     setActiveMemberId(next[next.length - 1].id)
     setNewFamName('')
+    setNewFamDob('')
     setNewFamAllergies('')
     setNotice('Family profile saved to your account offline cache.')
   }
@@ -173,6 +194,63 @@ export default function PatientProfile() {
     setNotice('Document saved offline in Prescription & Lab Vault.')
   }
 
+  const handleAddUnder5Reminder = () => {
+    if (!user?.uid || !activeMember || !under5Status?.nextDue) return
+    setErrorMsg('')
+    addReminder(user.uid, {
+      title: `${activeMember.name}: ${under5Status.nextDue.label} (${under5Status.nextDue.dueAge})`,
+      time: '09:00',
+      memberName: activeMember.name,
+      channel: 'Browser notification',
+    })
+    setNotice(`Clinic reminder added for ${under5Status.nextDue.label} under Health Services → Meds & reminders.`)
+  }
+
+  const handleUpdateMemberDob = (nextDob) => {
+    if (!user?.uid || !activeMember) return
+    const next = saveFamilyMember(user.uid, {
+      ...activeMember,
+      dob: nextDob,
+    })
+    setFamilyMembers(next)
+    setNotice('Date of birth updated for Under-5 immunization timing.')
+  }
+
+  const handleExportBackup = () => {
+    setErrorMsg('')
+    try {
+      exportOfflineBackup(user?.uid || null)
+      setNotice('Offline family & clinic backup downloaded (.json). Keep it in a safe place.')
+    } catch (err) {
+      setErrorMsg(err?.message || 'Unable to export offline backup.')
+    }
+  }
+
+  const handleImportBackup = (e) => {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file) return
+    setErrorMsg('')
+    setNotice('')
+    const reader = new FileReader()
+    reader.onerror = () => setErrorMsg('Could not read the selected backup file.')
+    reader.onload = () => {
+      try {
+        const counts = importOfflineBackup(user?.uid || null, String(reader.result || ''))
+        const members = getFamilyProfiles(user?.uid || null)
+        setFamilyMembers(members)
+        setActiveMemberId(members[0]?.id || 'self')
+        setVaultItems(getVaultItems(user?.uid || null))
+        setNotice(
+          `Restored ${counts.family} family profile(s), ${counts.vault} vault document(s), ${counts.reminders} reminder(s), and ${counts.favorites} saved clinic(s).`
+        )
+      } catch (err) {
+        setErrorMsg(err?.message || 'Invalid backup file.')
+      }
+    }
+    reader.readAsText(file)
+  }
+
   const usesPasswordProvider = Boolean(
     user?.providerData?.some((p) => p.providerId === 'password')
   )
@@ -203,23 +281,52 @@ export default function PatientProfile() {
 
   return (
     <div className="max-w-[1280px] mx-auto px-4 sm:px-6 py-8 space-y-6">
-      <div>
-        <h1 className="font-display font-bold text-2xl sm:text-3xl tracking-tight text-[var(--text)]">
-          Personal &amp; family medical profile
-        </h1>
-        <p className="text-sm text-[var(--text-muted)] mt-1 max-w-prose">
-          Manage your medical history, family Under-5 immunization records, and offline encrypted
-          prescriptions in one account-protected space.
-        </p>
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h1 className="font-display font-normal text-2xl sm:text-3xl tracking-tight text-[var(--text)]">
+            {t('profile_title')}
+          </h1>
+          <p className="text-sm text-[var(--text-muted)] mt-1 max-w-prose">
+            {t('profile_subtitle')}
+          </p>
+        </div>
+        <div className="no-print flex flex-wrap items-center gap-2 shrink-0">
+          <Link
+            to="/bulletins"
+            className="btn-secondary !min-h-[44px] text-xs shrink-0"
+          >
+            <Megaphone className="w-4 h-4 text-[var(--accent-text)]" aria-hidden="true" />
+            <span>Health Alerts &amp; Articles</span>
+          </Link>
+          <button
+            type="button"
+            onClick={() => {
+              setActiveTab('summary')
+              setSearchParams({ tab: 'summary' })
+              setNotice('')
+              setErrorMsg('')
+            }}
+            className="btn-primary !min-h-[44px] text-xs shrink-0"
+          >
+            <QrCode className="w-4 h-4" aria-hidden="true" />
+            <span>Clinic Visit QR Card</span>
+          </button>
+        </div>
       </div>
 
-      <div className="flex overflow-x-auto no-scrollbar gap-1.5 bg-[var(--surface-muted)] border border-[var(--border)] p-1 rounded-xl w-fit">
-        {PROFILE_TABS.map(({ id, label, icon: Icon }) => {
+      <div
+        role="tablist"
+        aria-label="Profile sections"
+        className="no-print flex overflow-x-auto no-scrollbar gap-1.5 bg-[var(--surface-muted)] border border-[var(--border)] p-1 rounded w-fit"
+      >
+        {profileTabs.map(({ id, label, icon: Icon }) => {
           const isActive = activeTab === id
           return (
             <button
               key={id}
               type="button"
+              role="tab"
+              aria-selected={isActive}
               onClick={() => {
                 setActiveTab(id)
                 setSearchParams(id === 'medical' ? {} : { tab: id })
@@ -232,7 +339,7 @@ export default function PatientProfile() {
                   : 'text-[var(--text-muted)] hover:text-[var(--text)]'
               }`}
             >
-              <Icon className="w-4 h-4 text-[var(--accent)]" />
+              <Icon className="w-4 h-4 text-[var(--accent)]" aria-hidden="true" />
               <span>{label}</span>
             </button>
           )
@@ -240,29 +347,36 @@ export default function PatientProfile() {
       </div>
 
       {notice && (
-        <div className="p-3.5 bg-[var(--accent-soft)] border border-[rgba(4,120,87,0.25)] rounded-xl text-xs text-[var(--accent-hover)] flex items-center gap-2">
+        <div className="p-3.5 bg-[var(--accent-soft)] border border-[rgba(var(--accent-rgb),0.25)] rounded text-xs text-[var(--accent-hover)] flex items-center gap-2">
           <CheckCircle className="w-4 h-4 shrink-0" />
           <span>{notice}</span>
         </div>
       )}
 
       {errorMsg && (
-        <div className="p-3.5 bg-[var(--danger-soft)] border border-[rgba(185,28,28,0.25)] rounded-xl text-xs text-[var(--danger)]" role="alert">
+        <div className="p-3.5 bg-[var(--danger-soft)] border border-[rgba(var(--danger-rgb),0.28)] rounded text-xs text-[var(--danger)]" role="alert">
           {errorMsg}
         </div>
       )}
 
       {activeTab === 'medical' ? (
         <SecurePatientProfile />
+      ) : activeTab === 'summary' ? (
+        <ClinicVisitSummaryCard
+          familyMembers={familyMembers}
+          activeMemberId={activeMemberId}
+          onSelectMember={setActiveMemberId}
+          vaultCount={vaultItems.length}
+        />
       ) : activeTab === 'account' ? (
         <div className="grid lg:grid-cols-12 gap-6 items-start">
           <div className="lg:col-span-5 health-card p-6 space-y-4">
             <div className="flex items-center gap-2.5">
-              <div className="w-10 h-10 rounded-xl bg-[var(--accent-soft)] text-[var(--accent)] flex items-center justify-center shrink-0">
+              <div className="w-10 h-10 rounded bg-[var(--accent-soft)] text-[var(--accent)] flex items-center justify-center shrink-0">
                 <Lock className="w-5 h-5" />
               </div>
               <div>
-                <h2 className="font-display font-bold text-lg text-[var(--text)]">
+                <h2 className="font-display font-normal text-lg text-[var(--text)]">
                   Account &amp; data protection
                 </h2>
                 <p className="text-xs text-[var(--text-muted)]">
@@ -271,7 +385,7 @@ export default function PatientProfile() {
               </div>
             </div>
 
-            <div className="divide-y divide-[var(--border)] border border-[var(--border)] rounded-xl text-xs bg-[var(--bg)]">
+            <div className="divide-y divide-[var(--border)] border border-[var(--border)] rounded text-xs bg-[var(--bg)]">
               <div className="p-3.5 space-y-1">
                 <p className="font-semibold text-[var(--text)]">Cryptographic password &amp; PIN hashing</p>
                 <p className="text-[var(--text-muted)] leading-relaxed">
@@ -291,19 +405,50 @@ export default function PatientProfile() {
                 </p>
               </div>
             </div>
+
+            <div className="pt-4 border-t border-[var(--border)] space-y-3">
+              <div>
+                <h3 className="font-display font-normal text-sm text-[var(--text)]">
+                  Offline backup &amp; restore
+                </h3>
+                <p className="text-xs text-[var(--text-muted)] mt-0.5 leading-relaxed">
+                  Export your family profiles, Under-5 vaccines, vault scans, reminders, and saved clinics as a local JSON file, or restore them on another phone.
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={handleExportBackup}
+                  className="btn-secondary !min-h-[40px] text-xs"
+                >
+                  <Download className="w-4 h-4 text-[var(--accent)]" />
+                  <span>Download backup (.json)</span>
+                </button>
+                <label className="btn-secondary !min-h-[40px] text-xs cursor-pointer">
+                  <Upload className="w-4 h-4 text-[var(--accent)]" />
+                  <span>Restore backup</span>
+                  <input
+                    type="file"
+                    accept="application/json,.json"
+                    onChange={handleImportBackup}
+                    className="hidden"
+                  />
+                </label>
+              </div>
+            </div>
           </div>
 
           <form
             id="opt-out-section"
             onSubmit={handleOptOutDelete}
-            className="lg:col-span-7 health-card p-6 space-y-5 border-red-300 bg-red-50/70 scroll-mt-20"
+            className="lg:col-span-7 health-card p-6 space-y-5 border-[rgba(var(--danger-rgb),0.36)] bg-[var(--danger-soft)] scroll-mt-20"
           >
             <div className="flex items-start gap-3">
-              <div className="w-10 h-10 rounded-xl bg-[var(--danger-soft)] border border-[rgba(185,28,28,0.2)] text-[var(--danger)] flex items-center justify-center shrink-0">
+              <div className="w-10 h-10 rounded bg-[var(--danger-soft)] border border-[rgba(185,28,28,0.2)] text-[var(--danger)] flex items-center justify-center shrink-0">
                 <AlertTriangle className="w-5 h-5" />
               </div>
               <div>
-                <h2 className="font-display font-bold text-lg text-[var(--text)]">
+                <h2 className="font-display font-normal text-lg text-[var(--text)]">
                   Opt out &amp; permanently delete account
                 </h2>
                 <p className="text-xs text-[var(--text-muted)] mt-1 leading-relaxed">
@@ -329,7 +474,7 @@ export default function PatientProfile() {
                 />
               </div>
             ) : (
-              <div className="p-3 rounded-xl bg-white border border-[var(--border)] text-xs text-[var(--text-muted)]">
+              <div className="p-3 rounded bg-[var(--surface)] border border-[var(--border)] text-xs text-[var(--text-muted)]">
                 You signed in with Google. Clicking delete will open a Google verification popup to confirm ownership before erasing your account.
               </div>
             )}
@@ -373,28 +518,41 @@ export default function PatientProfile() {
         </div>
       ) : (
         <div className="space-y-6">
-          <div className="health-card !p-3.5 flex flex-wrap items-center gap-2">
-            <span className="text-xs font-semibold text-[var(--text-muted)]">Selected member:</span>
-            {familyMembers.map((m) => (
-              <button
-                key={m.id}
-                type="button"
-                onClick={() => setActiveMemberId(m.id)}
-                className={`min-h-[38px] px-3 py-1 rounded-lg text-xs font-medium border transition-colors ${
-                  activeMemberId === m.id
-                    ? 'bg-[var(--accent)] text-white border-[var(--accent)]'
-                    : 'bg-[var(--bg)] text-[var(--text)] border-[var(--border)] hover:bg-[var(--surface-muted)]'
-                }`}
-              >
-                {m.name} ({m.relation})
-              </button>
-            ))}
+          <div className="health-card !p-3.5 flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs font-semibold text-[var(--text-muted)]">Selected member:</span>
+              {familyMembers.map((m) => (
+                <button
+                  key={m.id}
+                  type="button"
+                  onClick={() => setActiveMemberId(m.id)}
+                  className={`min-h-[38px] px-3 py-1 rounded-lg text-xs font-medium border transition-colors ${
+                    activeMemberId === m.id
+                      ? 'bg-[var(--accent)] text-white border-[var(--accent)]'
+                      : 'bg-[var(--bg)] text-[var(--text)] border-[var(--border)] hover:bg-[var(--surface-muted)]'
+                  }`}
+                >
+                  {m.name} ({m.relation})
+                </button>
+              ))}
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTab('account')
+                setSearchParams({ tab: 'account' })
+              }}
+              className="text-xs font-medium text-[var(--accent)] hover:underline inline-flex items-center gap-1 px-2"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span>Backup / restore</span>
+            </button>
           </div>
 
           <div className="grid lg:grid-cols-12 gap-6 items-start">
             <div className="lg:col-span-5 space-y-5">
               <form onSubmit={handleAddFamilyMember} className="health-card p-6 space-y-4">
-                <h2 className="font-display font-bold text-lg text-[var(--text)]">
+                <h2 className="font-display font-normal text-lg text-[var(--text)]">
                   Add family or Under-5 profile
                 </h2>
                 <div>
@@ -419,16 +577,27 @@ export default function PatientProfile() {
                     </select>
                   </div>
                 </div>
-                <div>
-                  <label className="field-label">Age group</label>
-                  <select className="field-input" value={newFamAgeGroup} onChange={(e) => setNewFamAgeGroup(e.target.value)}>
-                    <option>Infant / Toddler (0–4 yrs)</option>
-                    <option>Child (5–12 yrs)</option>
-                    <option>Adolescent (13–17 yrs)</option>
-                    <option>Adult (18–64)</option>
-                    <option>Older adult (65+)</option>
-                    <option>Pregnant / Postpartum</option>
-                  </select>
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="field-label">Age group</label>
+                    <select className="field-input" value={newFamAgeGroup} onChange={(e) => setNewFamAgeGroup(e.target.value)}>
+                      <option>Infant / Toddler (0–4 yrs)</option>
+                      <option>Child (5–12 yrs)</option>
+                      <option>Adolescent (13–17 yrs)</option>
+                      <option>Adult (18–64)</option>
+                      <option>Older adult (65+)</option>
+                      <option>Pregnant / Postpartum</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="field-label">Date of birth (optional)</label>
+                    <input
+                      type="date"
+                      className="field-input font-mono"
+                      value={newFamDob}
+                      onChange={(e) => setNewFamDob(e.target.value)}
+                    />
+                  </div>
                 </div>
                 <div>
                   <label className="field-label">Allergies or chronic conditions</label>
@@ -441,11 +610,10 @@ export default function PatientProfile() {
               </form>
 
               <form onSubmit={handleAddVaultItem} className="health-card p-6 space-y-4">
-                <div className="flex items-center justify-between">
-                  <h2 className="font-display font-bold text-base text-[var(--text)]">
+                <div className="pb-1">
+                  <h2 className="font-display font-normal text-base text-[var(--text)]">
                     Prescription &amp; Lab Vault
                   </h2>
-                  <span className="status-badge">Stored offline</span>
                 </div>
                 <div>
                   <label className="field-label">Document title</label>
@@ -488,24 +656,73 @@ export default function PatientProfile() {
               <div className="health-card p-6 space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[var(--border)]">
                   <div>
-                    <h3 className="font-display font-bold text-base text-[var(--text)]">
+                    <h3 className="font-display font-normal text-base text-[var(--text)]">
                       {activeMember?.name} — Immunization &amp; Under-5 Tracker
                     </h3>
                     <p className="text-xs text-[var(--text-muted)]">
                       Blood: {activeMember?.bloodGroup} · Allergies: {activeMember?.allergies}
                     </p>
                   </div>
-                  {activeMember?.id !== 'self' && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <label className="inline-flex items-center gap-1.5 text-[11px] text-[var(--text-muted)]">
+                      <span>DOB:</span>
+                      <input
+                        type="date"
+                        aria-label="Member date of birth"
+                        value={activeMember?.dob || ''}
+                        onChange={(e) => handleUpdateMemberDob(e.target.value)}
+                        className="field-input !py-1 !px-2 !min-h-[34px] text-[11px] font-mono w-auto"
+                      />
+                    </label>
+                    {activeMember?.id !== 'self' && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const next = deleteFamilyMember(user.uid, activeMember.id)
+                          setFamilyMembers(next)
+                          setActiveMemberId(next[0]?.id || 'self')
+                        }}
+                        className="btn-secondary !min-h-[34px] text-xs !text-[var(--danger)]"
+                      >
+                        Remove profile
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                <div
+                  className={`p-3.5 rounded border text-xs flex flex-wrap items-center justify-between gap-3 ${
+                    under5Status.overdue.length > 0
+                      ? 'bg-[var(--danger-soft)] border-[rgba(185,28,28,0.28)] text-[var(--danger)]'
+                      : under5Status.dueSoon.length > 0
+                      ? 'bg-[var(--warning-soft)] border-[rgba(180,83,9,0.28)] text-[var(--warning)]'
+                      : 'bg-[var(--accent-soft)] border-[rgba(var(--accent-rgb),0.25)] text-[var(--accent-hover)]'
+                  }`}
+                >
+                  <div className="space-y-0.5">
+                    <div className="font-semibold flex items-center gap-1.5">
+                      {under5Status.overdue.length > 0 ? (
+                        <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                      ) : (
+                        <CheckCircle className="w-3.5 h-3.5 shrink-0" />
+                      )}
+                      <span>{under5Status.statusText}</span>
+                    </div>
+                    <p className="text-[11px] opacity-90 font-mono tabular-nums">
+                      {under5Status.completedCount} / {under5Status.totalCount} Under-5 doses logged
+                      {under5Status.ageDays !== null
+                        ? ` · Age ~${Math.floor(under5Status.ageDays / 30)} mo`
+                        : ' · Set DOB above for automatic overdue alerts'}
+                    </p>
+                  </div>
+                  {under5Status.nextDue && (
                     <button
                       type="button"
-                      onClick={() => {
-                        const next = deleteFamilyMember(user.uid, activeMember.id)
-                        setFamilyMembers(next)
-                        setActiveMemberId(next[0]?.id || 'self')
-                      }}
-                      className="btn-secondary !min-h-[36px] text-xs !text-[var(--danger)]"
+                      onClick={handleAddUnder5Reminder}
+                      className="btn-secondary !min-h-[34px] !py-1 !px-2.5 text-xs bg-[var(--surface)]"
                     >
-                      Remove profile
+                      <Bell className="w-3.5 h-3.5 text-[var(--accent)]" />
+                      <span>Add clinic reminder</span>
                     </button>
                   )}
                 </div>
@@ -516,7 +733,7 @@ export default function PatientProfile() {
                     return (
                       <label
                         key={epi.id}
-                        className={`flex items-start gap-2.5 p-3 min-h-[44px] rounded-xl border text-xs cursor-pointer transition-colors ${
+                        className={`flex items-start gap-2.5 p-3 min-h-[44px] rounded border text-xs cursor-pointer transition-colors ${
                           done
                             ? 'bg-[var(--accent-soft)] border-[var(--accent)] text-[var(--accent-hover)] font-medium'
                             : 'bg-[var(--bg)] border-[var(--border)] text-[var(--text)]'
@@ -526,7 +743,7 @@ export default function PatientProfile() {
                           type="checkbox"
                           checked={done}
                           onChange={() => setFamilyMembers(toggleMemberVaccine(user.uid, activeMember.id, epi.id))}
-                          className="accent-emerald-700 mt-0.5"
+                          className="accent-[#C9A227] mt-0.5"
                         />
                         <div>
                           <div>{epi.label}</div>
@@ -556,7 +773,7 @@ export default function PatientProfile() {
                 </form>
 
                 {(activeMember?.growthLogs || []).length > 0 && (
-                  <div className="divide-y divide-[var(--border)] border border-[var(--border)] rounded-xl text-xs">
+                  <div className="divide-y divide-[var(--border)] border border-[var(--border)] rounded text-xs">
                     {activeMember.growthLogs.slice(0, 4).map((g) => (
                       <div key={g.id} className="p-2.5 flex items-center justify-between font-mono tabular-nums">
                         <span>{g.ageMonths} mos · {g.weightKg} kg · {g.heightCm} cm</span>
@@ -568,7 +785,7 @@ export default function PatientProfile() {
               </div>
 
               <div className="health-card p-6 space-y-3">
-                <h3 className="font-display font-bold text-base text-[var(--text)]">
+                <h3 className="font-display font-normal text-base text-[var(--text)]">
                   Saved prescriptions &amp; lab records ({vaultItems.length})
                 </h3>
                 {vaultItems.length === 0 ? (
@@ -576,7 +793,7 @@ export default function PatientProfile() {
                     No documents uploaded yet. Save prescriptions or malaria RDT slips on the left.
                   </p>
                 ) : (
-                  <div className="divide-y divide-[var(--border)] border border-[var(--border)] rounded-xl">
+                  <div className="divide-y divide-[var(--border)] border border-[var(--border)] rounded">
                     {vaultItems.map((item) => (
                       <div key={item.id} className="p-3.5 flex items-start justify-between gap-3 text-xs">
                         <div className="flex items-start gap-3">
@@ -588,7 +805,7 @@ export default function PatientProfile() {
                             />
                           )}
                           <div>
-                            <span className="status-badge status-badge--accent mb-1">{item.category}</span>
+                            <span className="block text-[11px] font-mono text-[var(--accent-text)] mb-0.5">{item.category}</span>
                             <p className="font-semibold text-[var(--text)] text-sm">{item.title}</p>
                             <p className="text-[var(--text-muted)]">
                               {item.memberName}{item.facility ? ` · ${item.facility}` : ''}
@@ -628,7 +845,7 @@ export default function PatientProfile() {
                 document.getElementById('opt-out-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
               }, 80)
             }}
-            className="inline-flex items-center justify-center gap-2 min-h-[40px] px-4 py-2 rounded-lg text-xs font-semibold text-[var(--danger)] bg-[var(--danger-soft)] hover:bg-red-200 border border-red-300 transition-colors whitespace-nowrap shrink-0"
+            className="inline-flex items-center justify-center gap-2 min-h-[40px] px-4 py-2 rounded-lg text-xs font-semibold text-[var(--danger)] bg-[var(--danger-soft)] hover:bg-[rgba(var(--danger-rgb),0.24)] border border-[rgba(var(--danger-rgb),0.36)] transition-colors whitespace-nowrap shrink-0"
           >
             <UserX className="w-4 h-4" />
             <span>Opt out &amp; delete account</span>

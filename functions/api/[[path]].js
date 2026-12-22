@@ -43,8 +43,191 @@ const LANGUAGE_NAMES = {
   en: 'English',
   bem: 'Bemba (Icibemba) with clear English medical terms where helpful',
   nya: 'Nyanja (Chinyanja) with clear English medical terms where helpful',
+  toi: 'Tonga (Chitonga) with clear English medical terms where helpful',
   ton: 'Tonga (Chitonga) with clear English medical terms where helpful',
   loz: 'Lozi (Silozi) with clear English medical terms where helpful',
+}
+
+const GROQ_INVOKE_URL = 'https://api.groq.com/openai/v1/chat/completions'
+const GROQ_DEFAULT_MODEL = 'openai/gpt-oss-20b'
+
+const NVIDIA_INVOKE_URL = 'https://integrate.api.nvidia.com/v1/chat/completions'
+const NVIDIA_CHAT_MODEL = 'thinkingmachines/inkling-2-small'
+
+function cleanSecret(val) {
+  return String(val || '')
+    .trim()
+    .replace(/^['"]+|['"]+$/g, '')
+    .replace(/^Bearer\s+/i, '')
+    .trim()
+}
+
+function getActiveAiProvider(env) {
+  const groqKey = cleanSecret(env?.GROQ_API_KEY)
+  if (groqKey) {
+    return {
+      provider: 'groq',
+      apiKey: groqKey,
+      url: GROQ_INVOKE_URL,
+      model: String(env?.GROQ_MODEL || '').trim() || GROQ_DEFAULT_MODEL,
+    }
+  }
+  const nvidiaKey = cleanSecret(env?.NVIDIA_API_KEY)
+  if (nvidiaKey) {
+    return {
+      provider: 'nvidia',
+      apiKey: nvidiaKey,
+      url: NVIDIA_INVOKE_URL,
+      model: NVIDIA_CHAT_MODEL,
+    }
+  }
+  return null
+}
+
+function buildOpenAIMessages(systemInstruction, messages) {
+  const cleaned = (Array.isArray(messages) ? messages : [])
+    .slice(-20)
+    .map((m) => ({
+      role: m.role === 'assistant' || m.role === 'model' ? 'assistant' : 'user',
+      content: String(m.content ?? m.text ?? '').trim().slice(0, 4000),
+    }))
+    .filter((m) => m.content.length > 0)
+
+  const firstUserIdx = cleaned.findIndex((m) => m.role === 'user')
+  const trimmed = firstUserIdx === -1 ? [] : cleaned.slice(firstUserIdx)
+  if (trimmed.length === 0) return []
+
+  return [{ role: 'system', content: systemInstruction }, ...trimmed]
+}
+
+async function callProvider({ config, openAiMessages, stream, role, reasoningEffort = 'low' }) {
+  const label = config.provider === 'groq' ? 'Groq' : 'NVIDIA'
+  const envVar = config.provider === 'groq' ? 'GROQ_API_KEY' : 'NVIDIA_API_KEY'
+  const payload = {
+    model: config.model,
+    messages: openAiMessages,
+    temperature: 0.6,
+    top_p: 0.95,
+    stream,
+  }
+  if (config.provider === 'groq') {
+    payload.max_completion_tokens = 1536
+    if (config.model.startsWith('openai/gpt-oss')) {
+      payload.reasoning_effort = reasoningEffort
+    }
+  } else {
+    payload.max_tokens = 1536
+    payload.reasoning_effort = reasoningEffort
+  }
+
+  const resp = await fetch(config.url, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${config.apiKey}`,
+      'Content-Type': 'application/json',
+      Accept: stream ? 'text/event-stream' : 'application/json',
+    },
+    body: JSON.stringify(payload),
+  })
+
+  if (!resp.ok) {
+    const raw = await resp.text().catch(() => '')
+    let msg = `${label} API error (HTTP ${resp.status}).`
+    try {
+      const parsed = JSON.parse(raw)
+      msg = parsed?.error?.message || parsed?.detail || msg
+    } catch {
+      // ignore parse error
+    }
+    if (resp.status === 401 || resp.status === 403) {
+      msg = `${label} API key is invalid or unauthorized. Please verify ${envVar}.`
+    } else if (resp.status === 429) {
+      msg = `${label} API rate limit reached. Please wait a moment and try again.`
+    }
+    return { ok: false, response: jsonResponse({ error: String(msg).slice(0, 300) }, resp.status) }
+  }
+
+  if (!stream) {
+    const data = await resp.json().catch(() => ({}))
+    const reply = String(data?.choices?.[0]?.message?.content || '').trim()
+    if (!reply) {
+      return { ok: false, response: jsonResponse({ error: `${label} AI service returned an empty response.` }, 502) }
+    }
+    return { ok: true, response: jsonResponse({ reply, model: config.model, provider: config.provider, role }) }
+  }
+
+  const encoder = new TextEncoder()
+  const decoder = new TextDecoder()
+  const sseStream = new ReadableStream({
+    async start(controller) {
+      const send = (obj) => controller.enqueue(encoder.encode(`data: ${JSON.stringify(obj)}\n\n`))
+      send({ type: 'meta', model: config.model, provider: config.provider, role })
+      const reader = resp.body?.getReader()
+      if (!reader) {
+        send({ type: 'error', error: `Empty response stream from ${label} AI service.` })
+        controller.close()
+        return
+      }
+      const keepalive = setInterval(() => {
+        try {
+          controller.enqueue(encoder.encode(': keepalive\n\n'))
+        } catch {
+          clearInterval(keepalive)
+        }
+      }, 8000)
+      let buffer = ''
+      let fullText = ''
+      try {
+        while (true) {
+          const { done, value } = await reader.read()
+          if (done) break
+          buffer += decoder.decode(value, { stream: true })
+          const lines = buffer.split('\n')
+          buffer = lines.pop() || ''
+          for (const rawLine of lines) {
+            const line = rawLine.trim()
+            if (!line.startsWith('data:')) continue
+            const dataStr = line.slice(5).trim()
+            if (!dataStr || dataStr === '[DONE]') continue
+            try {
+              const parsed = JSON.parse(dataStr)
+              const delta = parsed?.choices?.[0]?.delta?.content
+              if (typeof delta === 'string' && delta.length > 0) {
+                fullText += delta
+                send({ type: 'chunk', text: delta })
+              }
+            } catch {
+              // ignore keepalive chunks
+            }
+          }
+        }
+        if (!fullText.trim()) {
+          send({ type: 'error', error: `${label} AI service returned an empty response.` })
+        } else {
+          send({ type: 'done', model: config.model, provider: config.provider, reply: fullText })
+        }
+      } catch (err) {
+        send({ type: 'error', error: String(err?.message || 'Stream interrupted.') })
+      } finally {
+        clearInterval(keepalive)
+        reader.releaseLock?.()
+        controller.close()
+      }
+    },
+  })
+
+  return {
+    ok: true,
+    response: new Response(sseStream, {
+      status: 200,
+      headers: {
+        'Content-Type': 'text/event-stream; charset=utf-8',
+        'Cache-Control': 'no-cache, no-transform',
+        'X-Accel-Buffering': 'no',
+        'X-Content-Type-Options': 'nosniff',
+      },
+    }),
+  }
 }
 
 function sanitizeWorkerValue(val) {
@@ -105,78 +288,6 @@ async function readPayload(request) {
   }
 }
 
-function buildGeminiContents(messages) {
-  const cleaned = (Array.isArray(messages) ? messages : [])
-    .map((m) => ({
-      role: m.role === 'assistant' || m.role === 'model' ? 'model' : 'user',
-      text: String(m.content ?? m.text ?? '').trim(),
-    }))
-    .filter((m) => m.text.length > 0)
-
-  const firstUserIdx = cleaned.findIndex((m) => m.role === 'user')
-  const trimmed = firstUserIdx === -1 ? [] : cleaned.slice(firstUserIdx)
-
-  return trimmed.map((m) => ({
-    role: m.role,
-    parts: [{ text: m.text }],
-  }))
-}
-
-async function callGemini({ apiKey, modelType, contents, systemInstruction }) {
-  const primaryModel = modelType === 'fast' ? 'gemini-2.5-flash' : 'gemini-2.5-pro'
-  const candidateModels = [primaryModel, 'gemini-2.5-flash', 'gemini-2.0-flash']
-  const tried = new Set()
-
-  let lastStatus = 500
-  let lastError = 'Unable to reach Gemini API.'
-
-  for (const model of candidateModels) {
-    if (tried.has(model)) continue
-    tried.add(model)
-
-    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-      model
-    )}:generateContent?key=${encodeURIComponent(apiKey)}`
-
-    const resp = await fetch(endpoint, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        systemInstruction: {
-          parts: [{ text: systemInstruction }],
-        },
-        contents,
-      }),
-    })
-
-    const data = await resp.json().catch(() => ({}))
-    if (resp.ok) {
-      const text =
-        data?.candidates?.[0]?.content?.parts
-          ?.map((p) => p?.text || '')
-          .join('')
-          .trim() || ''
-
-      if (text) {
-        return { ok: true, reply: text, model }
-      }
-      lastStatus = 502
-      lastError = 'Gemini returned an empty response.'
-      continue
-    }
-
-    lastStatus = resp.status
-    lastError = data?.error?.message || `Gemini API error (HTTP ${resp.status}).`
-
-    // Retry with fallback model only if the requested model name wasn't found
-    if (resp.status !== 404) {
-      break
-    }
-  }
-
-  return { ok: false, status: lastStatus, error: lastError }
-}
-
 export async function onRequest(context) {
   const { request, env } = context
   const url = new URL(request.url)
@@ -186,17 +297,22 @@ export async function onRequest(context) {
     return new Response(null, { status: 204 })
   }
 
-  const apiKey = String(env?.GEMINI_API_KEY || env?.GOOGLE_API_KEY || '').trim()
+  const activeProvider = getActiveAiProvider(env)
 
   if (subpath === 'health') {
+    const activeModel = activeProvider?.model || String(env?.GROQ_MODEL || '').trim() || GROQ_DEFAULT_MODEL
     return jsonResponse({
       status: 'ok',
       runtime: 'cloudflare-pages',
-      aiConfigured: Boolean(apiKey),
+      aiConfigured: Boolean(activeProvider),
+      provider: activeProvider?.provider || 'none',
+      groqConfigured: Boolean(cleanSecret(env?.GROQ_API_KEY)),
+      nvidiaConfigured: Boolean(cleanSecret(env?.NVIDIA_API_KEY)),
       models: {
-        general: 'gemini-2.5-pro',
-        deep: 'gemini-2.5-pro',
-        fast: 'gemini-2.5-flash',
+        chat: activeModel,
+        general: activeModel,
+        deep: activeModel,
+        fast: activeModel,
       },
       timestamp: new Date().toISOString(),
     })
@@ -244,22 +360,20 @@ export async function onRequest(context) {
   }
 
   if (subpath === 'ai/assistant' || subpath === 'ai/doctor' || subpath === 'ai/chat') {
-    if (!apiKey) {
+    if (!activeProvider) {
       return jsonResponse(
         {
           error:
-            'GEMINI_API_KEY is not configured. Add GEMINI_API_KEY in Cloudflare Pages > Settings > Variables and Secrets, then redeploy.',
+            'GROQ_API_KEY is not configured. Add GROQ_API_KEY in Cloudflare > Settings > Variables and Secrets, then redeploy.',
         },
-        500
+        503
       )
     }
 
     const payload = await readPayload(request)
-    const contents = buildGeminiContents(payload.messages)
-    if (contents.length === 0) {
-      return jsonResponse({ error: 'Messages array with a user message is required.' }, 400)
-    }
-
+    const wantsStream =
+      payload.stream === true ||
+      String(request.headers.get('accept') || '').includes('text/event-stream')
     let systemInstruction = ''
 
     if (subpath === 'ai/assistant') {
@@ -268,7 +382,7 @@ export async function onRequest(context) {
       const base = ASSISTANT_ROLE_INSTRUCTIONS[role] || ASSISTANT_ROLE_INSTRUCTIONS.care_guide
       systemInstruction = `${base}\n\nPreferred response language: ${
         LANGUAGE_NAMES[language] || 'English'
-      }. Keep responses well-structured, concise (around 120–260 words unless asked for deeper detail), and easy to scan.`
+      }. Format clearly with short Markdown section headings (### Heading), concise bullet points, and numbered lists where helpful. Keep replies crisp (around 100–220 words unless asked for deeper detail).`
       if (payload.pageContext && typeof payload.pageContext === 'string') {
         systemInstruction += `\n\nCurrent screen context: ${payload.pageContext.slice(0, 200)}`
       }
@@ -281,10 +395,15 @@ Preferred response language: ${LANGUAGE_NAMES[language] || 'English'}
 
 Clinical communication protocol:
 1. Acknowledge the user's symptoms or health question clearly and ask 2–3 targeted clarifying questions when important context is missing (onset, duration, severity, temperature, age group, existing conditions, or current medications).
-2. Always screen for RED-FLAG EMERGENCY SIGNS (difficulty breathing, chest pain, severe bleeding, confusion/unresponsiveness, seizures, inability to keep fluids down, stiff neck, or high fever in infants under 3 months). If any red flags are present or suspected, advise seeking immediate emergency care or calling local emergency services right away.
-3. Organize guidance clearly into: (a) Possible common causes to consider, (b) Safe supportive self-care steps, (c) When to visit a clinic or hospital promptly, and (d) Any relevant medication or natural remedy safety interactions.
-4. Keep advice clear, structured, non-alarmist, and easy to read. Never fabricate lab results or claim to definitively diagnose without physical examination.
-5. End briefly noting that this is educational health guidance and does not replace an in-person licensed physician or emergency care.`
+2. Always screen for RED-FLAG EMERGENCY SIGNS (difficulty breathing, chest pain, severe bleeding, confusion/unresponsiveness, seizures, inability to keep fluids down, stiff neck, or high fever in infants under 3 months). If any red flags are present or suspected, advise seeking immediate emergency care or calling 991, 992, or 112 right away.
+3. Organize guidance cleanly using short Markdown headings:
+   - ### Quick clarifying questions (numbered 1–3)
+   - ### Red-flag warning signs (bullet list of urgent signs)
+   - ### Possible common causes (short bullets)
+   - ### Safe steps right now (practical bullets, including safe ORS/hydration or remedy precautions when relevant)
+   - ### When to visit a clinic (concise bullets)
+4. Keep advice concise, scannable, calm, and easy to read on a phone. Never fabricate lab results or claim to definitively diagnose without an in-person exam.
+5. End with a single brief line noting this is educational guidance and does not replace an in-person clinician.`
       if (payload.patientProfile && typeof payload.patientProfile === 'object') {
         systemInstruction += `\n\nPATIENT SELF-REPORTED CONTEXT:\n${JSON.stringify(
           payload.patientProfile,
@@ -296,13 +415,13 @@ Clinical communication protocol:
       const role = payload.role || 'epidemiologist'
       if (role === 'policy_advisor') {
         systemInstruction = `You are Sentinel's Senior Public Health Policy & Outbreak Strategy Advisor.
-You guide health ministries, NGOs, school districts, and municipal authorities in evaluating quarantine protocols, targeted screening, localized closures, vaccination campaigns, and resource allocation based on SEIRD simulation projections.`
+You guide health ministries, NGOs, school districts, and municipal authorities in evaluating quarantine protocols, targeted screening, localized closures, vaccination campaigns, and resource allocation based on adaptive outbreak projections. Format clearly with short Markdown headings and bullet points.`
       } else if (role === 'math_educator') {
-        systemInstruction = `You are Sentinel's Mathematical Epidemiology Educator.
-You explain the differential equations behind SEIRD (dS/dt, dE/dt, dI/dt, dR/dt, dD/dt), transmission rates (beta), incubation periods (1/sigma), recovery rates (gamma), infection fatality rates (mu), density adjustments, and Runge-Kutta 4 approximation in clear, rigorous terms.`
+        systemInstruction = `You are Sentinel's Epidemiological Planning & Forecasting Educator.
+You explain transmission rates, incubation periods, recovery rates, fatality ratios, density adjustments, and forecast uncertainty clearly for analysts and planners. Format clearly with short Markdown headings and bullet points.`
       } else {
         systemInstruction = `You are Sentinel's expert Epidemiology & Disease Modeling Assistant.
-You specialize in SEIRD (Susceptible-Exposed-Infected-Recovered-Deceased) compartmental mathematical models, outbreak response strategies for schools and communities, basic reproduction number (R0), herd immunity, vaccination campaigns, non-pharmaceutical interventions (NPIs), and numerical integration methods (Euler & Runge-Kutta 4).`
+You specialize in adaptive and predictive compartmental epidemiological modeling, outbreak response strategies for communities and health offices, basic reproduction number (R0), herd immunity, vaccination campaigns, and non-pharmaceutical interventions (NPIs). Format clearly with short Markdown headings and bullet points.`
       }
       if (payload.simulationContext) {
         systemInstruction += `\n\nCURRENT SIMULATION CONTEXT:\n${JSON.stringify(
@@ -313,22 +432,19 @@ You specialize in SEIRD (Susceptible-Exposed-Infected-Recovered-Deceased) compar
       }
     }
 
-    const result = await callGemini({
-      apiKey,
-      modelType: payload.modelType || 'fast',
-      contents,
-      systemInstruction,
-    })
-
-    if (!result.ok) {
-      return jsonResponse({ error: result.error }, result.status || 500)
+    const openAiMessages = buildOpenAIMessages(systemInstruction, payload.messages)
+    if (openAiMessages.length === 0) {
+      return jsonResponse({ error: 'Messages array with a user message is required.' }, 400)
     }
 
-    return jsonResponse({
-      reply: result.reply,
-      model: result.model,
+    const resObj = await callProvider({
+      config: activeProvider,
+      openAiMessages,
+      stream: wantsStream,
       role: payload.role,
+      reasoningEffort: subpath === 'ai/chat' ? 'medium' : 'low',
     })
+    return resObj.response
   }
 
   return jsonResponse({ error: `API route not found: ${request.method} ${url.pathname}` }, 404)

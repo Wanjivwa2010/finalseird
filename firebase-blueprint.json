@@ -187,6 +187,71 @@
         "created_at": { "type": "string", "format": "date-time" }
       },
       "required": ["applicant_uid", "full_name", "email", "hospital_name", "medical_license", "status", "created_at"]
+    },
+    "PilotRequest": {
+      "title": "PilotRequest",
+      "description": "NGO, district health office, ministry, hospital group, or research institution pilot demo request reviewed by administrators.",
+      "type": "object",
+      "properties": {
+        "requester_uid": { "type": ["string", "null"] },
+        "organization_name": { "type": "string", "maxLength": 180 },
+        "organization_type": {
+          "type": "string",
+          "enum": ["ngo", "district_health_office", "ministry_of_health", "hospital_group", "research_institution", "other"]
+        },
+        "contact_name": { "type": "string", "maxLength": 140 },
+        "work_email": { "type": "string", "maxLength": 160 },
+        "phone": { "type": "string", "maxLength": 60 },
+        "province": { "type": "string", "maxLength": 80 },
+        "district": { "type": "string", "maxLength": 100 },
+        "focus_areas": { "type": "array", "items": { "type": "string" } },
+        "timeline": { "type": "string", "maxLength": 80 },
+        "message": { "type": "string", "maxLength": 1000 },
+        "status": { "type": "string", "enum": ["pending", "contacted", "approved", "archived"] },
+        "reviewed_by": { "type": ["string", "null"] },
+        "reviewed_at": { "type": ["string", "null"], "format": "date-time" },
+        "review_note": { "type": "string", "maxLength": 400 },
+        "created_at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["organization_name", "organization_type", "contact_name", "work_email", "status", "created_at"]
+    },
+    "HealthBulletin": {
+      "title": "HealthBulletin",
+      "description": "Outbreak announcement or public health article published by verified health institutions or admins for individual accounts.",
+      "type": "object",
+      "properties": {
+        "post_type": { "type": "string", "enum": ["outbreak_announcement", "health_article"] },
+        "title": { "type": "string", "minLength": 3, "maxLength": 180 },
+        "summary": { "type": "string", "minLength": 3, "maxLength": 360 },
+        "body": { "type": "string", "minLength": 10, "maxLength": 6000 },
+        "category": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "severity": { "type": "string", "enum": ["info", "advisory", "watch", "urgent", "emergency"] },
+        "province": { "type": "string", "maxLength": 80 },
+        "district": { "type": "string", "maxLength": 100 },
+        "action_guidance": { "type": "string", "maxLength": 600 },
+        "organization_name": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "author_uid": { "type": "string" },
+        "author_name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "author_role": { "type": "string" },
+        "status": { "type": "string", "enum": ["published", "archived"] },
+        "created_at": { "type": "string", "format": "date-time" },
+        "updated_at": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "post_type",
+        "title",
+        "summary",
+        "body",
+        "category",
+        "severity",
+        "organization_name",
+        "author_uid",
+        "author_name",
+        "author_role",
+        "status",
+        "created_at",
+        "updated_at"
+      ]
     }
   },
   "firestore": {
@@ -225,6 +290,14 @@
     "/support_messages/{msgId}": {
       "schema": { "$ref": "#/entities/SupportMessage" },
       "description": "Support ticket messages."
+    },
+    "/pilot_requests/{requestId}": {
+      "schema": { "$ref": "#/entities/PilotRequest" },
+      "description": "NGO and health-office pilot demo requests submitted for admin review."
+    },
+    "/health_bulletins/{bulletinId}": {
+      "schema": { "$ref": "#/entities/HealthBulletin" },
+      "description": "Institutional outbreak announcements and health articles visible to individual accounts."
     }
   }
 }

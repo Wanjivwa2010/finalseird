@@ -7,7 +7,7 @@ import { User, Building2, ShieldCheck, ArrowRight, Lock, CheckCircle2 } from 'lu
 export default function Login() {
   const location = useLocation()
   const navigate = useNavigate()
-  const { signInWithEmail, signInWithGoogle } = useAuth()
+  const { signInWithEmail, signInWithGoogle, sendVerificationEmail } = useAuth()
 
   const isIndividualRoute = location.pathname === '/login/individual'
   const isStaffRoute = location.pathname === '/login/staff'
@@ -43,7 +43,7 @@ export default function Login() {
     e.preventDefault()
     setError('')
     setLoading(true)
-    const { profile: loggedProfile, error: signErr } = await signInWithEmail(email, password)
+    const { data: fbUser, profile: loggedProfile, error: signErr } = await signInWithEmail(email, password)
     setLoading(false)
     if (signErr) {
       setError(signErr.message)
@@ -57,6 +57,11 @@ export default function Login() {
 
     if (portalType === 'staff' && !loggedProfile?.staff_verified && !loggedProfile?.is_admin) {
       setError('Clinic staff login requires a verified staff account.')
+      return
+    }
+
+    if (!fbUser?.emailVerified) {
+      await sendVerificationEmail()
       return
     }
 
@@ -86,12 +91,11 @@ export default function Login() {
     return (
       <div className="max-w-5xl mx-auto px-4 sm:px-6 py-12 space-y-10">
         <div className="text-center max-w-2xl mx-auto space-y-3">
-          <span className="status-badge status-badge--accent">Sentinel Portal Selection</span>
-          <h1 className="font-display font-bold text-3xl sm:text-4xl tracking-tight text-[var(--text)]">
+          <h1 className="font-display font-normal text-3xl sm:text-4xl tracking-tight text-[var(--text)]">
             Select your authentication portal
           </h1>
           <p className="text-sm text-[var(--text-muted)] leading-relaxed">
-            Choose between the Individual E-Health patient portal or the secure Institutional SEIRD dashboard.
+            Choose between the Individual E-Health patient portal or the secure Institutional Forecast dashboard.
           </p>
         </div>
 
@@ -100,16 +104,13 @@ export default function Login() {
           {/* Card 1: Individual Patient Login */}
           <div className="health-card p-8 flex flex-col justify-between hover:border-[var(--accent)] transition-all">
             <div className="space-y-4">
-              <div className="w-12 h-12 rounded-2xl bg-[var(--accent)] text-white flex items-center justify-center shadow-md">
+              <div className="w-12 h-12 rounded-md bg-[var(--accent)] text-white flex items-center justify-center shadow-md">
                 <User className="w-6 h-6" />
               </div>
               <div>
-                <div className="flex items-center gap-2">
-                  <h2 className="font-display font-bold text-xl text-[var(--text)]">
-                    Individual Patient Login
-                  </h2>
-                  <span className="status-badge">E-Health</span>
-                </div>
+                <h2 className="font-display font-normal text-xl text-[var(--text)]">
+                  Individual Patient Login
+                </h2>
                 <p className="text-xs sm:text-sm text-[var(--text-muted)] mt-2 leading-relaxed">
                   For patients and families accessing AI Doctor symptom triage, family health records, and Zambian clinic directories.
                 </p>
@@ -140,45 +141,48 @@ export default function Login() {
             </div>
           </div>
 
-          {/* Card 2: Institutional SEIRD Login */}
-          <div className="health-card p-8 flex flex-col justify-between hover:border-neutral-900 transition-all bg-[var(--surface-muted)]">
+          {/* Card 2: Institutional Forecast Login */}
+          <div className="health-card p-8 flex flex-col justify-between hover:border-[var(--accent)] transition-all bg-[var(--surface-muted)]">
             <div className="space-y-4">
-              <div className="w-12 h-12 rounded-2xl bg-neutral-900 text-white flex items-center justify-center shadow-md">
+              <div className="w-12 h-12 rounded-md bg-[#1F3D2B] dark:bg-[var(--accent)] text-white flex items-center justify-center shadow-md">
                 <Building2 className="w-6 h-6" />
               </div>
               <div>
-                <div className="flex items-center gap-2">
-                  <h2 className="font-display font-bold text-xl text-[var(--text)]">
-                    Institutional SEIRD Login
-                  </h2>
-                  <span className="status-badge status-badge--warning">Admin Only</span>
-                </div>
+                <h2 className="font-display font-normal text-xl text-[var(--text)]">
+                  Institutional Forecast Login
+                </h2>
                 <p className="text-xs sm:text-sm text-[var(--text-muted)] mt-2 leading-relaxed">
-                  For Ministry of Health officials, NGOs, and researchers accessing SEIRD epidemiological simulations and district mapping.
+                  For Ministry of Health officials, NGOs, and researchers accessing adaptive outbreak forecasts and district mapping.
                 </p>
               </div>
               <div className="space-y-2 pt-2 text-xs text-[var(--text)] font-medium">
                 <div className="flex items-center gap-2">
-                  <ShieldCheck className="w-4 h-4 text-neutral-900 shrink-0" />
-                  <span>Protected SEIRD epidemic modeling</span>
+                  <ShieldCheck className="w-4 h-4 text-[var(--text)] shrink-0" />
+                  <span>Protected adaptive outbreak modeling</span>
                 </div>
                 <div className="flex items-center gap-2">
-                  <ShieldCheck className="w-4 h-4 text-neutral-900 shrink-0" />
+                  <ShieldCheck className="w-4 h-4 text-[var(--text)] shrink-0" />
                   <span>District comparison &amp; SitRep PDF</span>
                 </div>
                 <div className="flex items-center gap-2">
-                  <ShieldCheck className="w-4 h-4 text-neutral-900 shrink-0" />
+                  <ShieldCheck className="w-4 h-4 text-[var(--text)] shrink-0" />
                   <span>Isolated institutional reporting</span>
                 </div>
               </div>
             </div>
-            <div className="pt-8">
+            <div className="pt-8 space-y-2.5">
               <Link
                 to="/login/institution"
-                className="btn-secondary w-full flex items-center justify-center gap-2 !bg-neutral-900 !text-white hover:!bg-neutral-800"
+                className="btn-secondary w-full flex items-center justify-center gap-2 !bg-[#1F3D2B] !border-[#1F3D2B] !text-white hover:!bg-[#3D3D3A] dark:!bg-[var(--accent)] dark:!border-[var(--accent)] dark:hover:!bg-[var(--accent-hover)]"
               >
                 <span>Sign in to Institutional Portal</span>
                 <ArrowRight className="w-4 h-4" />
+              </Link>
+              <Link
+                to="/pilot"
+                className="block text-center text-xs font-medium text-[var(--accent)] hover:underline"
+              >
+                New NGO or health office? Request a pilot →
               </Link>
             </div>
           </div>
@@ -216,12 +220,12 @@ export default function Login() {
     ? 'Individual Patient Login'
     : isStaffRoute
     ? 'Clinic Staff Login'
-    : 'Institutional SEIRD Portal Login'
+    : 'Institutional Forecast Portal Login'
   const portalSubtitle = isIndividualRoute
     ? 'Access your personal health profile and AI Doctor consultations.'
     : isStaffRoute
     ? 'Access facility verification tools and staff management.'
-    : 'Access secure SEIRD epidemiological modeling and district reports.'
+    : 'Access secure adaptive outbreak forecasting and district reports.'
   const portalType = isIndividualRoute ? 'individual' : isStaffRoute ? 'staff' : 'institution'
 
   return (
@@ -229,7 +233,7 @@ export default function Login() {
       <AuthCard title={portalTitle} subtitle={portalSubtitle}>
         <div className="space-y-4">
           {portalType === 'institution' && (
-            <div className="p-3 bg-[var(--surface-muted)] border border-[var(--border)] rounded-xl flex items-start gap-2.5 text-xs text-[var(--text-muted)]">
+            <div className="p-3 bg-[var(--surface-muted)] border border-[var(--border)] rounded flex items-start gap-2.5 text-xs text-[var(--text-muted)]">
               <Lock className="w-4 h-4 text-[var(--accent)] shrink-0 mt-0.5" />
               <span>
                 <strong>Institutional Notice:</strong> Restricted to health officials, researchers, and administrators. Admin console access (`/admin`) remains strictly restricted to super administrators.
@@ -238,16 +242,16 @@ export default function Login() {
           )}
 
           {portalType === 'staff' && (
-            <div className="p-3 bg-amber-50 border border-amber-200 rounded-xl space-y-1.5 text-xs text-amber-900">
+            <div className="p-3 bg-[var(--warning-soft)] border border-[rgba(var(--warning-rgb),0.28)] rounded space-y-1.5 text-xs text-[var(--warning)]">
               <div className="flex items-start gap-2.5">
                 <ShieldCheck className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
                 <span>
                   <strong>Staff Portal:</strong> For verified hospital, clinic, and pharmacy personnel.
                 </span>
               </div>
-              <div className="pl-6.5 text-[11px] text-amber-800">
+              <div className="pl-6.5 text-[11px] text-[var(--warning)]">
                 New clinical staff member?{' '}
-                <Link to="/signup/staff" className="font-semibold text-emerald-800 hover:underline">
+                <Link to="/signup/staff" className="font-semibold text-[var(--accent-hover)] dark:text-[#34D399] hover:underline">
                   Register hospital credentials &amp; license →
                 </Link>
               </div>
@@ -323,7 +327,7 @@ export default function Login() {
               />
             </div>
             {error && (
-              <p className="text-xs text-[var(--danger)] bg-[var(--danger-soft)] p-3 rounded-xl border border-[rgba(185,28,28,0.2)]" role="alert">
+              <p className="text-xs text-[var(--danger)] bg-[var(--danger-soft)] p-3 rounded border border-[rgba(var(--danger-rgb),0.25)]" role="alert">
                 {error}
               </p>
             )}

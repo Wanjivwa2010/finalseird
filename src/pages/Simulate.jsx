@@ -11,7 +11,7 @@ import {
 } from '../lib/offlineStores.js'
 import { exportSitRepPdf } from '../lib/pdfExport.js'
 import SeirdChart from '../components/SeirdChart.jsx'
-import { GeminiChat } from '../components/GeminiChat.jsx'
+import { EpidemiologyAdvisor } from '../components/EpidemiologyAdvisor.jsx'
 import { SeirdSimulationEngine } from '../components/SeirdSimulationEngine.tsx'
 import { SpatialAreaMap } from '../components/SpatialAreaMap.tsx'
 import { SubscriptionBillingManager } from '../components/SubscriptionBillingManager'
@@ -19,6 +19,9 @@ import InstitutionPicker from '../components/InstitutionPicker.jsx'
 import { OutbreakAlertBanner } from '../components/OutbreakAlertBanner'
 import { DEFAULT_OUTBREAK_THRESHOLDS, evaluateOutbreakAlerts } from '../lib/outbreakAlerts'
 import { downloadCsvFile } from '../lib/exportCsv'
+import { FieldReportsTab } from '../components/simulate/FieldReportsTab.jsx'
+import { DistrictCompareTab } from '../components/simulate/DistrictCompareTab.jsx'
+import { ScenarioCompareTab } from '../components/simulate/ScenarioCompareTab.jsx'
 import {
   Play,
   CheckCircle,
@@ -31,7 +34,7 @@ import {
   ClipboardPlus,
   BarChart3,
   FileText,
-  Trash2,
+  GitCompare,
 } from 'lucide-react'
 
 const initial = {
@@ -85,6 +88,17 @@ function Field({ label, help, children }) {
   )
 }
 
+function Stat({ label, value, alert }) {
+  return (
+    <div className="p-3">
+      <div className="font-mono text-[11px] text-[var(--text-subtle)]">{label}</div>
+      <div className={`font-display text-lg font-bold tabular-nums mt-0.5 ${alert ? 'text-[var(--danger)]' : 'text-[var(--text)]'}`}>
+        {value}
+      </div>
+    </div>
+  )
+}
+
 export default function Simulate() {
   const location = useLocation()
   const [form, setForm] = useState(initial)
@@ -92,33 +106,23 @@ export default function Simulate() {
   const [error, setError] = useState('')
   const [saving, setSaving] = useState(false)
   const [saved, setSaved] = useState(false)
-  const [activeTab, setActiveTab] = useState('chart') // 'chart' | 'engine' | 'map' | 'ai' | 'field' | 'compare'
+  const [activeTab, setActiveTab] = useState('chart')
   const [billingOpen, setBillingOpen] = useState(false)
   const [billingContext, setBillingContext] = useState('Pro feature')
   const [alertThresholds, setAlertThresholds] = useState(DEFAULT_OUTBREAK_THRESHOLDS)
-  const { user, profile, isAdmin, isSubscribed } = useAuth()
+  const { user, profile, isAdmin, canAccessPredictor, isSubscribed } = useAuth()
+  const canUseFieldReports = isAdmin || canAccessPredictor
 
-  // Admin-Isolated Field Reporting & Multi-District Compare State
-  const [fieldReports, setFieldReports] = useState(() => getOutbreakReports(user?.uid || null, isAdmin))
-
-  useEffect(() => {
-    setFieldReports(getOutbreakReports(user?.uid || null, isAdmin))
-  }, [user?.uid, isAdmin])
-  const [repDistrict, setRepDistrict] = useState('Lusaka')
-  const [repProvince, setRepProvince] = useState('Lusaka')
-  const [repFacility, setRepFacility] = useState('')
-  const [repDisease, setRepDisease] = useState('Cholera')
-  const [repCases, setRepCases] = useState('12')
-  const [repHosp, setRepHosp] = useState('4')
-  const [repDeaths, setRepDeaths] = useState('0')
-  const [repSeverity, setRepSeverity] = useState('Elevated')
-  const [repNotes, setRepNotes] = useState('')
-
+  const [fieldReports, setFieldReports] = useState(() => getOutbreakReports(user?.uid || null, canUseFieldReports))
   const [selectedDistricts, setSelectedDistricts] = useState(['Lusaka', 'Ndola', 'Livingstone'])
   const [compareDisease, setCompareDisease] = useState('Cholera')
 
   useEffect(() => {
-    if (location.state && location.state.spatialData) {
+    setFieldReports(getOutbreakReports(user?.uid || null, canUseFieldReports))
+  }, [user?.uid, canUseFieldReports])
+
+  useEffect(() => {
+    if (location.state?.spatialData) {
       const spatial = location.state.spatialData
       setForm((prev) => ({
         ...prev,
@@ -156,31 +160,33 @@ export default function Simulate() {
     })
   }, [form])
 
-  const alertEvaluation = useMemo(() => {
-    return evaluateOutbreakAlerts(livePreviewResult || result, alertThresholds)
-  }, [livePreviewResult, result, alertThresholds])
+  const alertEvaluation = useMemo(
+    () => evaluateOutbreakAlerts(livePreviewResult || result, alertThresholds),
+    [livePreviewResult, result, alertThresholds]
+  )
 
   const handleApplyVaccinationMitigation = () => {
     const nextForm = { ...form, vaccination_rate: 0.01 }
     setForm(nextForm)
     if (result) {
-      const nextRes = runSimulation({
-        location: nextForm.location,
-        disease: nextForm.disease,
-        population: Number(nextForm.population),
-        initialInfected: Number(nextForm.initial_infected),
-        initialExposed: Number(nextForm.initial_exposed) || 0,
-        days: Number(nextForm.days),
-        beta: Number(nextForm.beta),
-        gamma: Number(nextForm.gamma),
-        sigma: Number(nextForm.sigma),
-        mu: Number(nextForm.mu),
-        vaccinationRate: 0.01,
-        weatherAmplitude: Number(nextForm.weather_amplitude),
-        campusAreaM2: Number(nextForm.campus_area_m2),
-        method: nextForm.method,
-      })
-      setResult(nextRes)
+      setResult(
+        runSimulation({
+          location: nextForm.location,
+          disease: nextForm.disease,
+          population: Number(nextForm.population),
+          initialInfected: Number(nextForm.initial_infected),
+          initialExposed: Number(nextForm.initial_exposed) || 0,
+          days: Number(nextForm.days),
+          beta: Number(nextForm.beta),
+          gamma: Number(nextForm.gamma),
+          sigma: Number(nextForm.sigma),
+          mu: Number(nextForm.mu),
+          vaccinationRate: 0.01,
+          weatherAmplitude: Number(nextForm.weather_amplitude),
+          campusAreaM2: Number(nextForm.campus_area_m2),
+          method: nextForm.method,
+        })
+      )
     }
   }
 
@@ -224,14 +230,15 @@ export default function Simulate() {
       })
   }, [selectedDistricts, compareDisease, form.vaccination_rate, form.weather_amplitude])
 
+  const authorName = profile?.username || user?.email || 'Public Health Officer'
+
   const handleExportCsv = () => {
-    if (!isSubscribed) {
+    if (!isSubscribed && !isAdmin) {
       setBillingContext('CSV data export')
       setBillingOpen(true)
       return
     }
-    if (!result || !result.timeline) return
-
+    if (!result?.timeline) return
     const headers = ['Day', 'Susceptible (S)', 'Exposed (E)', 'Infected (I)', 'Recovered (R)', 'Deceased (D)']
     const rows = result.timeline.map((row) => [
       row.day,
@@ -241,9 +248,8 @@ export default function Simulate() {
       Math.round(row.R),
       Math.round(row.D),
     ])
-
     const meta = [
-      `# Sentinel SEIRD Outbreak Export`,
+      `# Sentinel Outbreak Forecast Export`,
       `# Location: ${result.location}`,
       `# Disease: ${result.disease}`,
       `# Population: ${result.population}`,
@@ -252,9 +258,10 @@ export default function Simulate() {
       `# Export Date: ${new Date().toISOString()}`,
       '',
     ]
-
-    const csvText = meta.join('\n') + headers.join(',') + '\n' + rows.map((r) => r.join(',')).join('\n')
-    downloadCsvFile(csvText, `Sentinel_${result.location.replace(/\s+/g, '_')}_SEIRD.csv`)
+    downloadCsvFile(
+      meta.join('\n') + headers.join(',') + '\n' + rows.map((r) => r.join(',')).join('\n'),
+      `Sentinel_${result.location.replace(/\s+/g, '_')}_Forecast.csv`
+    )
   }
 
   const handleExportSitRep = () => {
@@ -262,31 +269,17 @@ export default function Simulate() {
       simulation: result,
       fieldReports,
       districtComparisons,
-      author: profile?.username || user?.email || 'Public Health Officer',
+      author: authorName,
     })
   }
 
-  const handleAddFieldReport = (e) => {
-    e.preventDefault()
-    if (!user?.uid || !isAdmin) return
-    const next = addOutbreakReport(
-      user.uid,
-      {
-        district: repDistrict,
-        province: repProvince,
-        facilityName: repFacility || `${repDistrict} District Health Office`,
-        disease: repDisease,
-        suspectedCases: repCases,
-        hospitalized: repHosp,
-        deaths: repDeaths,
-        severity: repSeverity,
-        notes: repNotes,
-      },
-      isAdmin
-    )
-    setFieldReports(next)
-    setRepFacility('')
-    setRepNotes('')
+  const handleAddFieldReport = (reportPayload) => {
+    if (!user?.uid || !canUseFieldReports) return
+    setFieldReports(addOutbreakReport(user.uid, reportPayload, canUseFieldReports))
+  }
+
+  const handleDeleteFieldReport = (reportId) => {
+    setFieldReports(deleteOutbreakReport(user?.uid || null, reportId, canUseFieldReports))
   }
 
   const loadReportIntoSimulator = (rep) => {
@@ -321,12 +314,7 @@ export default function Simulate() {
       ...f,
       disease,
       ...(preset
-        ? {
-            beta: preset.beta,
-            gamma: preset.gamma,
-            sigma: preset.sigma,
-            mu: preset.mu,
-          }
+        ? { beta: preset.beta, gamma: preset.gamma, sigma: preset.sigma, mu: preset.mu }
         : {}),
     }))
   }
@@ -343,7 +331,6 @@ export default function Simulate() {
     e.preventDefault()
     setError('')
     setSaved(false)
-
     const pop = Number(form.population)
     const initI = Number(form.initial_infected)
     const initE = Number(form.initial_exposed) || 0
@@ -351,7 +338,6 @@ export default function Simulate() {
       setError('Initial exposed + initial infected cannot exceed total population.')
       return
     }
-
     const res = runSimulation({
       location: form.location,
       disease: form.disease,
@@ -369,7 +355,6 @@ export default function Simulate() {
       method: form.method,
     })
     setResult(res)
-
     if (user) {
       setSaving(true)
       try {
@@ -394,24 +379,24 @@ export default function Simulate() {
 
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="font-display font-bold text-2xl sm:text-3xl text-[var(--text)] tracking-tight">
-            SEIRD epidemic simulator &amp; district command
+          <h1 className="font-display font-normal text-2xl sm:text-3xl text-[var(--text)] tracking-tight">
+            Outbreak forecasting simulator &amp; district command
           </h1>
           <p className="text-[var(--text-muted)] text-sm mt-1 max-w-prose">
-            Run RK4 compartmental models, record district field outbreaks, compare resource demand,
-            and export one-click Situation Report PDFs.
+            Run adaptive epidemiological forecasts, compare intervention scenarios side by side, log
+            district field outbreaks, and export PDF briefs.
           </p>
         </div>
-
         <button type="button" onClick={handleExportSitRep} className="btn-primary text-xs">
           <FileText className="w-4 h-4" />
           <span>Export SitRep PDF</span>
         </button>
       </div>
 
-      <div className="flex overflow-x-auto no-scrollbar gap-1.5 bg-[var(--surface-muted)] border border-[var(--border)] p-1 rounded-xl">
+      <div className="flex overflow-x-auto no-scrollbar gap-1.5 bg-[var(--surface-muted)] border border-[var(--border)] p-1 rounded">
         {[
           { id: 'chart', label: 'Standard run', icon: Activity },
+          { id: 'scenarios', label: 'Scenario compare', icon: GitCompare },
           { id: 'field', label: `Field reports (${fieldReports.length})`, icon: ClipboardPlus },
           { id: 'compare', label: 'District compare', icon: BarChart3 },
           { id: 'engine', label: 'Interactive engine', icon: Sliders },
@@ -434,199 +419,30 @@ export default function Simulate() {
         ))}
       </div>
 
-      {/* FIELD OUTBREAK REPORTING TAB */}
-      {activeTab === 'field' && (
-        <div className="grid lg:grid-cols-12 gap-6 items-start">
-          <form onSubmit={handleAddFieldReport} className="lg:col-span-5 health-card p-6 space-y-4">
-            <h2 className="font-display font-bold text-lg text-[var(--text)]">
-              District outbreak field report
-            </h2>
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="field-label">District</label>
-                <input className="field-input" required value={repDistrict} onChange={(e) => setRepDistrict(e.target.value)} />
-              </div>
-              <div>
-                <label className="field-label">Province</label>
-                <select className="field-input" value={repProvince} onChange={(e) => setRepProvince(e.target.value)}>
-                  <option>Lusaka</option><option>Copperbelt</option><option>Southern</option>
-                  <option>Eastern</option><option>Northern</option><option>Central</option>
-                  <option>Luapula</option><option>Muchinga</option><option>North-Western</option><option>Western</option>
-                </select>
-              </div>
-            </div>
-            <div>
-              <label className="field-label">Reporting facility</label>
-              <input className="field-input" value={repFacility} onChange={(e) => setRepFacility(e.target.value)} placeholder="e.g. Kanyama Level 1 Hospital" />
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="field-label">Suspected disease</label>
-                <select className="field-input" value={repDisease} onChange={(e) => setRepDisease(e.target.value)}>
-                  {Object.keys(DISEASES).map((d) => (
-                    <option key={d} value={d}>{d}</option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className="field-label">Alert severity</label>
-                <select className="field-input" value={repSeverity} onChange={(e) => setRepSeverity(e.target.value)}>
-                  <option>Low</option><option>Moderate</option><option>Elevated</option><option>Critical</option>
-                </select>
-              </div>
-            </div>
-            <div className="grid grid-cols-3 gap-2">
-              <div>
-                <label className="field-label">Suspected</label>
-                <input type="number" min="1" className="field-input font-mono tabular-nums" value={repCases} onChange={(e) => setRepCases(e.target.value)} />
-              </div>
-              <div>
-                <label className="field-label">Hospitalized</label>
-                <input type="number" min="0" className="field-input font-mono tabular-nums" value={repHosp} onChange={(e) => setRepHosp(e.target.value)} />
-              </div>
-              <div>
-                <label className="field-label">Deaths</label>
-                <input type="number" min="0" className="field-input font-mono tabular-nums" value={repDeaths} onChange={(e) => setRepDeaths(e.target.value)} />
-              </div>
-            </div>
-            <div>
-              <label className="field-label">Field response notes</label>
-              <textarea rows={2} className="field-input" value={repNotes} onChange={(e) => setRepNotes(e.target.value)} placeholder="Supply needs, ORS corner status, or contact tracing notes…" />
-            </div>
-            <button type="submit" className="btn-primary w-full text-xs">
-              Log field outbreak report
-            </button>
-          </form>
-
-          <div className="lg:col-span-7 health-card p-6 space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="font-display font-bold text-base text-[var(--text)]">
-                Recent district incident feed
-              </h3>
-              <button type="button" onClick={handleExportSitRep} className="btn-secondary !min-h-[38px] text-xs">
-                <FileText className="w-4 h-4 text-[var(--accent)]" />
-                <span>Include in SitRep PDF</span>
-              </button>
-            </div>
-            <div className="divide-y divide-[var(--border)] border border-[var(--border)] rounded-xl">
-              {fieldReports.map((rep) => (
-                <div key={rep.id} className="p-4 flex flex-wrap items-start justify-between gap-3 text-xs">
-                  <div className="space-y-1 max-w-lg">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-display font-bold text-sm text-[var(--text)]">
-                        {rep.district} ({rep.province}) — {rep.disease}
-                      </span>
-                      <span className={`status-badge ${rep.severity === 'Critical' || rep.severity === 'Elevated' ? 'status-badge--danger' : 'status-badge--accent'}`}>
-                        {rep.severity}
-                      </span>
-                    </div>
-                    <p className="font-mono text-[var(--text-muted)] tabular-nums">
-                      {rep.facilityName} · Suspected: {rep.suspectedCases} · Hospitalized: {rep.hospitalized} · Deaths: {rep.deaths}
-                    </p>
-                    {rep.notes && <p className="text-[var(--text-muted)]">{rep.notes}</p>}
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => loadReportIntoSimulator(rep)}
-                      className="btn-secondary !min-h-[36px] text-xs"
-                    >
-                      Model in SEIRD
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setFieldReports(deleteOutbreakReport(user?.uid || null, rep.id, isAdmin))}
-                      className="p-2 text-[var(--text-subtle)] hover:text-[var(--danger)]"
-                      aria-label="Delete field report"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
+      {activeTab === 'scenarios' && (
+        <ScenarioCompareTab form={form} author={authorName} />
       )}
 
-      {/* MULTI-DISTRICT COMPARISON TAB */}
+      {activeTab === 'field' && (
+        <FieldReportsTab
+          fieldReports={fieldReports}
+          onAddReport={handleAddFieldReport}
+          onDeleteReport={handleDeleteFieldReport}
+          onLoadIntoSimulator={loadReportIntoSimulator}
+          onExportSitRep={handleExportSitRep}
+        />
+      )}
+
       {activeTab === 'compare' && (
-        <div className="health-card p-6 space-y-5">
-          <div className="flex flex-wrap items-center justify-between gap-4">
-            <div>
-              <h2 className="font-display font-bold text-lg text-[var(--text)]">
-                Multi-district outbreak &amp; hospital bed demand comparison
-              </h2>
-              <p className="text-xs text-[var(--text-muted)]">
-                Compare 90-day SEIRD peak active load, estimated 8% acute bed demand, and mapped Zambian clinics.
-              </p>
-            </div>
-            <div className="flex items-center gap-2">
-              <select
-                value={compareDisease}
-                onChange={(e) => setCompareDisease(e.target.value)}
-                className="field-input !w-auto text-xs"
-              >
-                {Object.keys(DISEASES).map((d) => (
-                  <option key={d} value={d}>{d}</option>
-                ))}
-              </select>
-              <button type="button" onClick={handleExportSitRep} className="btn-primary text-xs">
-                <FileText className="w-4 h-4" />
-                <span>SitRep PDF</span>
-              </button>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap gap-2">
-            {ZAMBIA_DISTRICTS.map((d) => {
-              const active = selectedDistricts.includes(d.district)
-              return (
-                <button
-                  key={d.district}
-                  type="button"
-                  onClick={() => toggleDistrict(d.district)}
-                  className={`min-h-[38px] px-3 py-1 rounded-lg text-xs font-medium border transition-colors ${
-                    active
-                      ? 'bg-[var(--accent)] text-white border-[var(--accent)]'
-                      : 'bg-[var(--bg)] text-[var(--text)] border-[var(--border)]'
-                  }`}
-                >
-                  {d.district}
-                </button>
-              )
-            })}
-          </div>
-
-          <div className="overflow-x-auto border border-[var(--border)] rounded-xl">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-[var(--surface-muted)] text-[var(--text-muted)] font-mono">
-                <tr>
-                  <th className="p-3">District</th>
-                  <th className="p-3">Province</th>
-                  <th className="p-3">Population</th>
-                  <th className="p-3">Peak Day</th>
-                  <th className="p-3">Peak Active (I)</th>
-                  <th className="p-3">Est. Bed Demand (8%)</th>
-                  <th className="p-3">Mapped Clinics</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[var(--border)] font-mono tabular-nums">
-                {districtComparisons.map((row) => (
-                  <tr key={row.district} className="bg-[var(--surface)]">
-                    <td className="p-3 font-body font-semibold text-[var(--text)]">{row.district}</td>
-                    <td className="p-3 font-body text-[var(--text-muted)]">{row.province}</td>
-                    <td className="p-3">{row.population.toLocaleString()}</td>
-                    <td className="p-3">Day {row.peakDay}</td>
-                    <td className="p-3 text-[var(--danger)] font-semibold">{row.peakInfected.toLocaleString()}</td>
-                    <td className="p-3 font-semibold">{row.bedDemand.toLocaleString()} beds</td>
-                    <td className="p-3 text-[var(--accent)]">{row.facilityCount} facilities</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
+        <DistrictCompareTab
+          districts={ZAMBIA_DISTRICTS}
+          selectedDistricts={selectedDistricts}
+          onToggleDistrict={toggleDistrict}
+          compareDisease={compareDisease}
+          onChangeDisease={setCompareDisease}
+          districtComparisons={districtComparisons}
+          onExportSitRep={handleExportSitRep}
+        />
       )}
 
       {activeTab === 'map' && (
@@ -657,9 +473,8 @@ export default function Simulate() {
 
       <div className={`grid md:grid-cols-[320px_1fr] lg:grid-cols-[380px_1fr] gap-6 lg:gap-8 ${activeTab !== 'chart' && activeTab !== 'ai' ? 'hidden' : ''}`}>
         <form onSubmit={handleSubmit} className="health-card p-5 space-y-4 h-fit">
-          <div className="flex items-center justify-between pb-3 border-b border-[var(--border)]">
+          <div className="pb-3 border-b border-[var(--border)]">
             <span className="text-xs font-semibold text-[var(--text)]">Model parameters</span>
-            <span className="status-badge">SEIRD ODE</span>
           </div>
 
           <InstitutionPicker
@@ -733,7 +548,7 @@ export default function Simulate() {
           </Field>
 
           {error && (
-            <p className="text-xs text-[var(--danger)] bg-[var(--danger-soft)] p-3 rounded-xl border border-[rgba(185,28,28,0.2)]" role="alert">
+            <p className="text-xs text-[var(--danger)] bg-[var(--danger-soft)] p-3 rounded border border-[rgba(185,28,28,0.2)]" role="alert">
               {error}
             </p>
           )}
@@ -744,7 +559,7 @@ export default function Simulate() {
           </button>
 
           {saved && (
-            <div className="flex items-center gap-2 text-xs text-[var(--accent-hover)] font-medium bg-[var(--accent-soft)] p-2.5 rounded-xl border border-[rgba(4,120,87,0.2)]" role="status">
+            <div className="flex items-center gap-2 text-xs text-[var(--accent-hover)] font-medium bg-[var(--accent-soft)] p-2.5 rounded border border-[rgba(var(--accent-rgb),0.2)]" role="status">
               <CheckCircle className="w-4 h-4 shrink-0" />
               <span>Simulation saved to your history.</span>
             </div>
@@ -764,10 +579,10 @@ export default function Simulate() {
           )}
 
           {activeTab === 'ai' ? (
-            <GeminiChat simulationContext={result || form} />
+            <EpidemiologyAdvisor simulationContext={result || form} />
           ) : !result ? (
             <div className="health-card p-12 text-center text-[var(--text-muted)] space-y-3">
-              <div className="w-10 h-10 rounded-xl bg-[var(--surface-muted)] mx-auto flex items-center justify-center text-[var(--text)]">
+              <div className="w-10 h-10 rounded bg-[var(--surface-muted)] mx-auto flex items-center justify-center text-[var(--text)]">
                 <Activity className="w-5 h-5" />
               </div>
               <div>
@@ -776,7 +591,7 @@ export default function Simulate() {
                 </h3>
                 <p className="text-xs text-[var(--text-muted)] max-w-sm mx-auto mt-1">
                   Configure parameters or load a field outbreak report, then click Run simulation to
-                  compute the SEIRD curve and export SitRep briefings.
+                  compute the forecast curve, or switch to Scenario compare for a side-by-side PDF brief.
                 </p>
               </div>
             </div>
@@ -785,7 +600,7 @@ export default function Simulate() {
               <div className="health-card p-5">
                 <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b border-[var(--border)] mb-4">
                   <div>
-                    <h3 className="font-display font-bold text-lg text-[var(--text)]">
+                    <h3 className="font-display font-normal text-lg text-[var(--text)]">
                       {result.location} — {result.disease}
                     </h3>
                     <p className="text-xs font-mono tabular-nums text-[var(--text-muted)]">
@@ -793,12 +608,16 @@ export default function Simulate() {
                     </p>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
+                    <button type="button" onClick={() => setActiveTab('scenarios')} className="btn-secondary text-xs !min-h-[38px]">
+                      <GitCompare className="w-4 h-4 text-[var(--accent)]" />
+                      <span>Compare</span>
+                    </button>
                     <button type="button" onClick={handleExportSitRep} className="btn-secondary text-xs !min-h-[38px]">
                       <FileText className="w-4 h-4 text-[var(--accent)]" />
                       <span>SitRep PDF</span>
                     </button>
                     <button type="button" onClick={handleExportCsv} className="btn-primary text-xs !min-h-[38px]" title="Export run results to CSV">
-                      {isSubscribed ? <Download className="w-4 h-4" /> : <Lock className="w-4 h-4" />}
+                      {(isSubscribed || isAdmin) ? <Download className="w-4 h-4" /> : <Lock className="w-4 h-4" />}
                       <span>Export CSV</span>
                     </button>
                     <button type="button" onClick={() => setActiveTab('ai')} className="btn-secondary text-xs !min-h-[38px]">
@@ -808,7 +627,7 @@ export default function Simulate() {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-2 sm:grid-cols-5 border border-[var(--border)] rounded-xl divide-y sm:divide-y-0 sm:divide-x divide-[var(--border)]">
+                <div className="grid grid-cols-2 sm:grid-cols-5 border border-[var(--border)] rounded divide-y sm:divide-y-0 sm:divide-x divide-[var(--border)]">
                   <Stat label="Basic R₀" value={result.r0.toFixed(2)} alert={result.r0 > 1.5} />
                   <Stat label="Peak day" value={`Day ${result.peak_day}`} />
                   <Stat label="Peak active (I)" value={result.peak_infected.toLocaleString()} />
@@ -817,22 +636,22 @@ export default function Simulate() {
                 </div>
 
                 <div className="mt-6 relative">
-                  {!isSubscribed && (
-                    <div className="absolute inset-0 z-20 bg-white/95 flex flex-col items-center justify-center p-6 text-center rounded-xl border border-[var(--border)]">
-                      <div className="w-10 h-10 bg-[var(--surface-muted)] text-[var(--text)] rounded-xl flex items-center justify-center mb-3">
+                  {!isSubscribed && !isAdmin && (
+                    <div className="absolute inset-0 z-20 bg-[var(--surface)]/95 flex flex-col items-center justify-center p-6 text-center rounded border border-[var(--border)]">
+                      <div className="w-10 h-10 bg-[var(--surface-muted)] text-[var(--text)] rounded flex items-center justify-center mb-3">
                         <Lock className="w-5 h-5" />
                       </div>
-                      <h4 className="font-display font-bold text-base text-[var(--text)] mb-1">
+                      <h4 className="font-display font-normal text-base text-[var(--text)] mb-1">
                         Trajectory charts require an active license
                       </h4>
                       <p className="text-xs text-[var(--text-muted)] max-w-sm mb-4">
-                        Viewing interactive compartmental curves and exporting CSV time series
-                        requires an active subscription or district license.
+                        Viewing interactive forecast curves and exporting CSV time series requires an
+                        active subscription or district license.
                       </p>
                       <button
                         type="button"
                         onClick={() => {
-                          setBillingContext('Epidemic trajectory graphs')
+                          setBillingContext('Forecast trajectory graphs')
                           setBillingOpen(true)
                         }}
                         className="btn-primary text-xs"
@@ -853,16 +672,16 @@ export default function Simulate() {
 
               <div className="health-card p-5">
                 <div className="flex items-center justify-between mb-3">
-                  <h2 className="font-display font-bold text-base text-[var(--text)]">
+                  <h2 className="font-display font-normal text-base text-[var(--text)]">
                     Epidemiological brief
                   </h2>
                 </div>
-                {isSubscribed ? (
-                  <p className="text-sm text-[var(--text)] leading-relaxed whitespace-pre-line bg-[var(--bg)] p-4 rounded-xl border border-[var(--border)] font-body max-w-prose">
+                {isSubscribed || isAdmin ? (
+                  <p className="text-sm text-[var(--text)] leading-relaxed whitespace-pre-line bg-[var(--bg)] p-4 rounded border border-[var(--border)] font-body max-w-prose">
                     {generateSummary(result)}
                   </p>
                 ) : (
-                  <div className="text-sm text-[var(--text-muted)] bg-[var(--bg)] p-4 rounded-xl border border-[var(--border)]">
+                  <div className="text-sm text-[var(--text-muted)] bg-[var(--bg)] p-4 rounded border border-[var(--border)]">
                     <p className="mb-3 max-w-prose">
                       Detailed analytical briefs and intervention summaries are included with an
                       active subscription.
@@ -876,17 +695,6 @@ export default function Simulate() {
             </>
           )}
         </div>
-      </div>
-    </div>
-  )
-}
-
-function Stat({ label, value, alert }) {
-  return (
-    <div className="p-3">
-      <div className="font-mono text-[11px] text-[var(--text-subtle)]">{label}</div>
-      <div className={`font-display text-lg font-bold tabular-nums mt-0.5 ${alert ? 'text-[var(--danger)]' : 'text-[var(--text)]'}`}>
-        {value}
       </div>
     </div>
   )

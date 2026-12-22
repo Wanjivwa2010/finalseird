@@ -43,11 +43,11 @@ export default function History() {
     <div className="max-w-5xl mx-auto px-4 sm:px-6 py-10">
       <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
         <div>
-          <h1 className="font-display font-bold text-2xl sm:text-3xl tracking-tight text-neutral-950">
+          <h1 className="font-display font-normal text-2xl sm:text-3xl tracking-tight text-[var(--text)]">
             Simulation history
           </h1>
-          <p className="text-sm text-neutral-600 mt-1">
-            Saved SEIRD runs associated with your account.
+          <p className="text-sm text-[var(--text-muted)] mt-1">
+            Saved outbreak forecast runs associated with your account.
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -63,25 +63,25 @@ export default function History() {
       </div>
 
       {error && (
-        <div className="mb-4 p-3 bg-red-50 border border-red-200 rounded-md text-xs text-red-700" role="alert">
+        <div className="mb-4 p-3 bg-[var(--danger-soft)] border border-[rgba(var(--danger-rgb),0.28)] rounded-md text-xs text-[var(--danger)]" role="alert">
           {error}
         </div>
       )}
 
       {runs === null ? (
-        <div className="p-12 text-center text-neutral-600 text-sm flex items-center justify-center gap-2">
-          <RefreshCw className="w-4 h-4 animate-spin text-emerald-700" />
+        <div className="p-12 text-center text-[var(--text-muted)] text-sm flex items-center justify-center gap-2">
+          <RefreshCw className="w-4 h-4 animate-spin text-[var(--accent-text)]" />
           <span>Loading saved runs…</span>
         </div>
       ) : runs.length === 0 ? (
-        <div className="field-card p-12 text-center text-neutral-600 text-sm space-y-3">
-          <div className="w-10 h-10 rounded-md bg-neutral-100 mx-auto flex items-center justify-center text-neutral-700">
+        <div className="field-card p-12 text-center text-[var(--text-muted)] text-sm space-y-3">
+          <div className="w-10 h-10 rounded-md bg-[var(--surface-muted)] mx-auto flex items-center justify-center text-[var(--text-muted)]">
             <Activity className="w-5 h-5" />
           </div>
-          <p className="font-display font-semibold text-neutral-950 text-base">
+          <p className="font-display font-semibold text-[var(--text)] text-base">
             No saved simulations yet
           </p>
-          <p className="text-xs text-neutral-600 max-w-sm mx-auto">
+          <p className="text-xs text-[var(--text-muted)] max-w-sm mx-auto">
             Configure disease parameters and execute a run in the simulator to save it to your
             history.
           </p>
@@ -91,42 +91,42 @@ export default function History() {
           </Link>
         </div>
       ) : (
-        <div className="field-card divide-y divide-neutral-200 overflow-hidden">
+        <div className="field-card divide-y divide-[var(--border)] overflow-hidden">
           {runs.map((run) => (
             <div
               key={run.id}
-              className="flex flex-wrap items-center justify-between gap-4 px-5 py-4 hover:bg-neutral-50 transition-colors"
+              className="flex flex-wrap items-center justify-between gap-4 px-5 py-4 hover:bg-[var(--surface-muted)] transition-colors"
             >
               <Link to={`/institutional/history/${run.id}`} className="flex-1 min-w-[240px] group">
                 <div className="flex items-center gap-2">
-                  <span className="font-display font-bold text-base text-neutral-950 group-hover:text-emerald-700 transition-colors">
+                  <span className="font-display font-normal text-base text-[var(--text)] group-hover:text-[var(--accent-text)] transition-colors">
                     {run.disease} — {run.location}
                   </span>
-                  <span className="text-[11px] font-mono uppercase bg-neutral-100 px-1.5 py-0.5 rounded text-neutral-700">
+                  <span className="text-[11px] font-mono uppercase bg-[var(--surface-muted)] px-1.5 py-0.5 rounded text-[var(--text-muted)]">
                     {run.method || 'rk4'}
                   </span>
                 </div>
-                <div className="text-xs font-mono tabular-nums text-neutral-500 mt-1">
+                <div className="text-xs font-mono tabular-nums text-[var(--text-subtle)] mt-1">
                   {new Date(run.created_at).toLocaleString()} · N = {Number(run.population).toLocaleString()} · {run.days} days
                 </div>
               </Link>
 
               <div className="flex items-center gap-6 text-xs font-mono tabular-nums">
                 <div>
-                  <span className="text-[11px] text-neutral-500 block">R₀</span>
-                  <span className="font-semibold text-neutral-950">
+                  <span className="text-[11px] text-[var(--text-subtle)] block">R₀</span>
+                  <span className="font-semibold text-[var(--text)]">
                     {Number(run.r0 || 0).toFixed(2)}
                   </span>
                 </div>
                 <div>
-                  <span className="text-[11px] text-neutral-500 block">Peak (I)</span>
-                  <span className="font-semibold text-neutral-950">
+                  <span className="text-[11px] text-[var(--text-subtle)] block">Peak (I)</span>
+                  <span className="font-semibold text-[var(--text)]">
                     {Number(run.peak_infected || 0).toLocaleString()}
                   </span>
                 </div>
                 <div>
-                  <span className="text-[11px] text-neutral-500 block">Deaths</span>
-                  <span className="font-semibold text-red-700">
+                  <span className="text-[11px] text-[var(--text-subtle)] block">Deaths</span>
+                  <span className="font-semibold text-[var(--danger)]">
                     {Number(run.total_deaths || 0).toLocaleString()}
                   </span>
                 </div>
@@ -134,7 +134,7 @@ export default function History() {
                 <button
                   onClick={() => handleDelete(run.id)}
                   disabled={deletingId === run.id}
-                  className="p-1.5 text-neutral-400 hover:text-red-700 hover:bg-red-50 rounded-md transition-colors disabled:opacity-50"
+                  className="p-1.5 text-neutral-400 hover:text-[var(--danger)] hover:bg-[var(--danger-soft)] rounded-md transition-colors disabled:opacity-50"
                   title="Delete run"
                   aria-label="Delete run"
                 >

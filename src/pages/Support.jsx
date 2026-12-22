@@ -64,42 +64,42 @@ export default function Support() {
   return (
     <div className="max-w-4xl mx-auto px-4 sm:px-6 py-10">
       <div className="mb-8">
-        <h1 className="font-display font-bold text-2xl sm:text-3xl tracking-tight text-neutral-950">
+        <h1 className="font-display font-normal text-2xl sm:text-3xl tracking-tight text-[var(--text)]">
           Support desk
         </h1>
-        <p className="text-sm text-neutral-600 mt-1">
+        <p className="text-sm text-[var(--text-muted)] mt-1">
           Submit district inquiries, calibration questions, or payment verification requests.
         </p>
       </div>
 
       <div className="grid md:grid-cols-[1fr_340px] gap-8">
         <div>
-          <h2 className="font-display font-bold text-base text-neutral-950 mb-3">
+          <h2 className="font-display font-normal text-base text-[var(--text)] mb-3">
             Your tickets
           </h2>
 
           {threads === null ? (
-            <p className="text-sm font-mono text-neutral-600">Loading tickets…</p>
+            <p className="text-sm font-mono text-[var(--text-muted)]">Loading tickets…</p>
           ) : threads.length === 0 ? (
-            <div className="field-card p-8 text-center text-neutral-600 text-sm">
+            <div className="field-card p-8 text-center text-[var(--text-muted)] text-sm">
               No tickets submitted yet. Use the form to open a ticket.
             </div>
           ) : (
-            <div className="field-card divide-y divide-neutral-200 overflow-hidden">
+            <div className="field-card divide-y divide-[var(--border)] overflow-hidden">
               {threads.map((t) => (
                 <Link
                   key={t.id}
                   to={`/support/${t.id}`}
-                  className="flex items-center justify-between p-4 hover:bg-neutral-50 transition-colors gap-3"
+                  className="flex items-center justify-between p-4 hover:bg-[var(--surface-muted)] transition-colors gap-3"
                 >
                   <div className="min-w-0">
-                    <div className="text-sm font-medium text-neutral-950 flex items-center gap-2 flex-wrap">
+                    <div className="text-sm font-medium text-[var(--text)] flex items-center gap-2 flex-wrap">
                       <span className="truncate">{t.subject}</span>
-                      <span className="text-[11px] font-mono text-neutral-600 bg-neutral-100 px-1.5 py-0.5 rounded">
+                      <span className="text-[11px] font-mono text-[var(--text-muted)] bg-[var(--surface-muted)] px-1.5 py-0.5 rounded">
                         {t.category || 'General'}
                       </span>
                     </div>
-                    <div className="text-xs font-mono tabular-nums text-neutral-500 mt-1 flex items-center gap-1.5">
+                    <div className="text-xs font-mono tabular-nums text-[var(--text-subtle)] mt-1 flex items-center gap-1.5">
                       <Clock className="w-3.5 h-3.5 shrink-0" />
                       <span>{new Date(t.updated_at).toLocaleString()}</span>
                     </div>
@@ -107,8 +107,8 @@ export default function Support() {
                   <span
                     className={`text-[11px] font-mono uppercase px-2 py-0.5 rounded shrink-0 ${
                       t.status === 'open'
-                        ? 'bg-emerald-50 text-emerald-800 border border-emerald-200 font-medium'
-                        : 'bg-neutral-100 text-neutral-600'
+                        ? 'bg-[var(--accent-soft)] text-[var(--accent-hover)] dark:text-[#34D399] border border-[rgba(var(--accent-rgb),0.28)] font-medium'
+                        : 'bg-[var(--surface-muted)] text-[var(--text-muted)]'
                     }`}
                   >
                     {t.status}
@@ -120,7 +120,7 @@ export default function Support() {
         </div>
 
         <div>
-          <h2 className="font-display font-bold text-base text-neutral-950 mb-3">
+          <h2 className="font-display font-normal text-base text-[var(--text)] mb-3">
             Open new ticket
           </h2>
           <form onSubmit={handleCreate} className="field-card p-5 space-y-4">
@@ -135,7 +135,7 @@ export default function Support() {
                 <option value="Role Verification">Health Official / NGO / Researcher verification</option>
                 <option value="Billing & License">Billing & product key</option>
                 <option value="E-Health Feedback">E-Health services & directory</option>
-                <option value="SEIRD Model">SEIRD model support</option>
+                <option value="Forecast Model">Outbreak forecasting model support</option>
               </select>
             </div>
 
@@ -163,7 +163,7 @@ export default function Support() {
             </div>
 
             {error && (
-              <p className="text-xs text-red-700 bg-red-50 p-2.5 rounded-md border border-red-200" role="alert">
+              <p className="text-xs text-[var(--danger)] bg-[var(--danger-soft)] p-2.5 rounded-md border border-[rgba(var(--danger-rgb),0.28)]" role="alert">
                 {error}
               </p>
             )}

@@ -3,16 +3,21 @@ import { NavLink, Link, useNavigate, useLocation } from 'react-router-dom'
 import { motion, AnimatePresence } from 'framer-motion'
 import { useAuth } from '../lib/AuthContext.jsx'
 import { useLanguage } from '../lib/i18n.jsx'
+import { useTheme } from '../lib/theme.jsx'
 import { PWAInstallButton } from './PWAInstallButton.jsx'
-import { Search, User, LogOut, Menu, X, Globe, ShieldCheck, ArrowRight, Check } from 'lucide-react'
+import { SentinelLogo } from './SentinelLogo.jsx'
+import { Search, User, LogOut, Menu, X, Globe, ShieldCheck, ArrowRight, Check, Sun, Moon, Monitor, QrCode } from 'lucide-react'
 
 const BASE_QUICK_SEARCH_ITEMS = [
+  { label: 'Outbreak Alerts & Health Articles', to: '/bulletins', keywords: 'outbreak announcement health article alert cholera malaria ministry clinic' },
+  { label: 'Clinic Visit QR Card (Auto Online / Offline)', to: '/visit-card', keywords: 'qr code visit card clinic summary emergency allergies offline scan' },
   { label: 'AI Doctor & Local Chatbot', to: '/doctor', keywords: 'doctor symptom chat fever cough malaria' },
   { label: 'Health Services (Triage, Vitals, First Aid)', to: '/services', keywords: 'triage bmi bp meds ors maternal first aid' },
   { label: 'Patient & Family Medical Profile', to: '/profile', keywords: 'profile medical history family under-5 vaccine vault' },
   { label: 'Zambian Hospitals & Clinics Directory', to: '/hospitals', keywords: 'hospital clinic pharmacy verify staff callback map' },
   { label: 'Natural Remedies Safety Checker', to: '/remedies', keywords: 'remedies herbs ginger moringa interactions' },
   { label: 'Public Health Media & IEC Gallery', to: '/media', keywords: 'media posters bemba nyanja tonga outreach' },
+  { label: 'Institutions & Predictive SEIRD Model', to: '/institutions', keywords: 'institutions predictive model seird outbreak forecasting screenshots pilot access' },
   { label: 'Membership & Plans', to: '/subscribe', keywords: 'subscribe pro voucher membership' },
   { label: 'About & Support', to: '/about', keywords: 'about support help contact' },
   { label: 'Terms of Service', to: '/terms', keywords: 'terms legal privacy disclaimer policy' },
@@ -26,11 +31,13 @@ export default function Navbar() {
     isAdmin,
     isVerifiedStaff,
     canAccessPredictor,
+    canPublishBulletins,
     roleLabel,
     signOut,
     signInWithGoogle,
   } = useAuth()
-  const { lang, setLang, languages } = useLanguage()
+  const { lang, setLang, t, languages } = useLanguage()
+  const { mode, resolvedTheme, setMode, cycleMode } = useTheme()
   const [mobileOpen, setMobileOpen] = useState(false)
   const [searchOpen, setSearchOpen] = useState(false)
   const [langOpen, setLangOpen] = useState(false)
@@ -95,23 +102,32 @@ export default function Navbar() {
     navigate('/login')
   }
 
-  // Concise 5-link single-row navigation
+  // Concise single-row navigation
   const navItems = useMemo(() => {
     return [
-      ['/doctor', 'Doctor'],
-      ['/services', 'Services'],
-      ['/hospitals', 'Hospitals'],
-      ['/remedies', 'Remedies'],
-      ['/profile', 'Profile'],
+      ['/doctor', t('nav_doctor')],
+      ['/services', t('nav_services')],
+      ['/hospitals', t('nav_hospitals')],
+      ['/remedies', t('nav_remedies')],
+      ['/bulletins', 'Alerts'],
+      ['/institutions', 'Institutions'],
+      ['/profile', t('nav_profile')],
     ]
-  }, [])
+  }, [t])
 
   const searchItems = useMemo(() => {
     const list = [...BASE_QUICK_SEARCH_ITEMS]
+    if (canPublishBulletins) {
+      list.push({
+        label: 'Publish Outbreak Alerts & Articles',
+        to: canAccessPredictor ? '/institutional/publish' : '/bulletins',
+        keywords: 'publish outbreak announcement article bulletin',
+      })
+    }
     if (isAdmin) {
       list.push(
-        { label: 'Institutional SEIRD Dashboard', to: '/institutional', keywords: 'institutional seird predict dashboard outbreak map simulate' },
-        { label: 'Admin Console (Staff & Institutional Queue)', to: '/admin', keywords: 'admin verify staff facility approval' }
+        { label: 'Institutional Forecast Dashboard', to: '/institutional', keywords: 'institutional forecast predict dashboard outbreak map simulate' },
+        { label: 'Admin Console (Staff & Institutional Queue)', to: '/admin', keywords: 'admin verify staff facility approval pilot' }
       )
     }
     const q = searchQuery.trim().toLowerCase()
@@ -121,23 +137,31 @@ export default function Navbar() {
         item.label.toLowerCase().includes(q) ||
         item.keywords.toLowerCase().includes(q)
     )
-  }, [isAdmin, searchQuery])
+  }, [isAdmin, canPublishBulletins, canAccessPredictor, searchQuery])
+
+  const isLandingHero = location.pathname === '/'
 
   return (
-    <header ref={headerRef} className="nav-shell" data-scrolled={scrolled ? 'true' : 'false'}>
+    <header
+      ref={headerRef}
+      className={`nav-shell ${isLandingHero ? 'fixed inset-x-0 top-0' : ''}`}
+      data-scrolled={scrolled ? 'true' : 'false'}
+      data-overlay={isLandingHero ? 'true' : 'false'}
+    >
       <nav
         aria-label="Primary navigation"
-        className="max-w-[1160px] mx-auto px-4 sm:px-6 h-14 landscape-compact-header flex items-center justify-between gap-8"
+        className="max-w-[1440px] mx-auto px-3 sm:px-8 lg:px-12 xl:px-16 h-14 landscape-compact-header flex items-center justify-between gap-2 sm:gap-4 lg:gap-6"
       >
         <NavLink
           to="/"
-          className="font-display font-bold text-base tracking-tight text-[var(--text)] hover:opacity-75 transition-opacity whitespace-nowrap shrink-0"
+          className="inline-flex items-center gap-1.5 sm:gap-2.5 font-display text-sm sm:text-base tracking-[0.08em] sm:tracking-[0.14em] uppercase text-[var(--text)] hover:text-[var(--accent-text)] transition-colors whitespace-nowrap shrink-0"
           aria-label="Sentinel Home"
         >
-          Sentinel
+          <SentinelLogo size={18} className="sm:w-5 sm:h-5" />
+          <span>Sentinel</span>
         </NavLink>
 
-        <div className="hidden md:flex items-center gap-7">
+        <div className="hidden lg:flex items-center gap-4 xl:gap-6">
           {navItems.map(([to, label]) => (
             <NavLink key={to} to={to} className="nav-link">
               {label}
@@ -145,7 +169,7 @@ export default function Navbar() {
           ))}
         </div>
 
-        <div className="flex items-center gap-1 shrink-0">
+        <div className="flex items-center gap-0 sm:gap-1 shrink-0">
           <button
             type="button"
             onClick={() => {
@@ -154,11 +178,25 @@ export default function Navbar() {
               setAccountOpen(false)
               setMobileOpen(false)
             }}
-            className="min-w-[40px] min-h-[40px] flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--text)] transition-colors rounded-lg"
+            className="min-w-[36px] sm:min-w-[40px] min-h-[40px] flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--text)] transition-colors rounded-lg"
             aria-label="Search Sentinel"
             aria-expanded={searchOpen}
           >
             <Search className="w-[17px] h-[17px]" strokeWidth={1.75} />
+          </button>
+
+          <button
+            type="button"
+            onClick={cycleMode}
+            className="min-w-[36px] sm:min-w-[40px] min-h-[40px] flex items-center justify-center text-[var(--text-muted)] hover:text-[var(--text)] transition-colors rounded-lg"
+            aria-label={resolvedTheme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+            title={resolvedTheme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+          >
+            {resolvedTheme === 'dark' ? (
+              <Sun className="w-[17px] h-[17px]" strokeWidth={1.75} />
+            ) : (
+              <Moon className="w-[17px] h-[17px]" strokeWidth={1.75} />
+            )}
           </button>
 
           <div className="relative">
@@ -170,7 +208,7 @@ export default function Navbar() {
                 setAccountOpen(false)
                 setMobileOpen(false)
               }}
-              className={`min-w-[40px] min-h-[40px] flex items-center justify-center transition-colors rounded-lg ${
+              className={`min-w-[36px] sm:min-w-[40px] min-h-[40px] flex items-center justify-center transition-colors rounded-lg ${
                 lang !== 'en' ? 'text-[var(--accent)]' : 'text-[var(--text-muted)] hover:text-[var(--text)]'
               }`}
               aria-label="Select language"
@@ -228,7 +266,7 @@ export default function Navbar() {
                 setLangOpen(false)
                 setMobileOpen(false)
               }}
-              className={`min-w-[40px] min-h-[40px] flex items-center justify-center transition-colors rounded-lg ${
+              className={`min-w-[36px] sm:min-w-[40px] min-h-[40px] flex items-center justify-center transition-colors rounded-lg ${
                 user ? 'text-[var(--accent)]' : 'text-[var(--text-muted)] hover:text-[var(--text)]'
               }`}
               aria-label="Account and settings"
@@ -253,17 +291,14 @@ export default function Navbar() {
                           <span className="font-display font-semibold text-sm text-[var(--text)] truncate">
                             {profile?.username || user.email?.split('@')[0]}
                           </span>
-                          {isSubscribed && (
-                            <span className="status-badge status-badge--accent">Pro</span>
-                          )}
                         </div>
                         <div className="text-xs text-[var(--text-muted)] truncate">{user.email}</div>
                         <div className="flex flex-wrap items-center gap-1.5 pt-1">
                           <span className="text-[11px] font-mono text-[var(--text-subtle)]">
-                            {roleLabel}
+                            {roleLabel}{isSubscribed ? ' · Pro' : ''}
                           </span>
                           {isVerifiedStaff && (
-                            <span className="inline-flex items-center gap-1 text-[11px] font-mono text-[var(--accent)]">
+                            <span className="inline-flex items-center gap-1 text-[11px] font-mono text-[var(--accent-text)]">
                               <ShieldCheck className="w-3 h-3" /> Verified Staff
                             </span>
                           )}
@@ -271,6 +306,32 @@ export default function Navbar() {
                       </div>
 
                       <div className="space-y-0.5 text-sm">
+                        <Link
+                          to="/visit-card"
+                          className="flex items-center justify-between px-2.5 min-h-[40px] rounded-lg hover:bg-[var(--surface-muted)] text-[var(--text)] font-medium"
+                        >
+                          <span className="inline-flex items-center gap-2">
+                            <QrCode className="w-3.5 h-3.5 text-[var(--accent)]" />
+                            <span>Clinic Visit QR Card</span>
+                          </span>
+                          <ArrowRight className="w-3.5 h-3.5 text-[var(--text-subtle)]" />
+                        </Link>
+                        <Link
+                          to="/bulletins"
+                          className="flex items-center justify-between px-2.5 min-h-[40px] rounded-lg hover:bg-[var(--surface-muted)] text-[var(--text)]"
+                        >
+                          <span>Outbreak Alerts &amp; Articles</span>
+                          <ArrowRight className="w-3.5 h-3.5 text-[var(--text-subtle)]" />
+                        </Link>
+                        {canPublishBulletins && (
+                          <Link
+                            to={canAccessPredictor ? '/institutional/publish' : '/bulletins'}
+                            className="flex items-center justify-between px-2.5 min-h-[40px] rounded-lg hover:bg-[var(--surface-muted)] text-[var(--accent-text)] font-medium"
+                          >
+                            <span>Publish Alerts &amp; Articles</span>
+                            <ArrowRight className="w-3.5 h-3.5" />
+                          </Link>
+                        )}
                         <Link
                           to="/profile"
                           className="flex items-center justify-between px-2.5 min-h-[40px] rounded-lg hover:bg-[var(--surface-muted)] text-[var(--text)]"
@@ -292,23 +353,23 @@ export default function Navbar() {
                           <span>Account Security &amp; Opt Out</span>
                           <ArrowRight className="w-3.5 h-3.5 text-[var(--text-subtle)]" />
                         </Link>
+                        {(canAccessPredictor || isAdmin) && (
+                          <Link
+                            to="/institutional"
+                            className="flex items-center justify-between px-2.5 min-h-[40px] rounded-lg hover:bg-[var(--surface-muted)] text-[var(--text)]"
+                          >
+                            <span>Institutional Dashboard</span>
+                            <ArrowRight className="w-3.5 h-3.5 text-[var(--text-subtle)]" />
+                          </Link>
+                        )}
                         {isAdmin && (
-                          <>
-                            <Link
-                              to="/institutional"
-                              className="flex items-center justify-between px-2.5 min-h-[40px] rounded-lg hover:bg-[var(--surface-muted)] text-[var(--text)]"
-                            >
-                              <span>Institutional Dashboard</span>
-                              <ArrowRight className="w-3.5 h-3.5 text-[var(--text-subtle)]" />
-                            </Link>
-                            <Link
-                              to="/admin"
-                              className="flex items-center justify-between px-2.5 min-h-[40px] rounded-lg hover:bg-[var(--accent-soft)] text-[var(--accent-hover)] font-medium"
-                            >
-                              <span>Admin Console</span>
-                              <ArrowRight className="w-3.5 h-3.5" />
-                            </Link>
-                          </>
+                          <Link
+                            to="/admin"
+                            className="flex items-center justify-between px-2.5 min-h-[40px] rounded-lg hover:bg-[var(--accent-soft)] text-[var(--accent-hover)] font-medium"
+                          >
+                            <span>Admin Console</span>
+                            <ArrowRight className="w-3.5 h-3.5" />
+                          </Link>
                         )}
                       </div>
                     </>
@@ -321,17 +382,66 @@ export default function Navbar() {
                         <Link to="/login/individual" className="btn-secondary text-xs">
                           Individual Login
                         </Link>
-                        <Link to="/login/institution" className="btn-secondary text-xs font-semibold !bg-neutral-900 !text-white hover:!bg-neutral-800">
+                        <Link to="/login/institution" className="btn-secondary text-xs font-semibold !bg-[#1F3D2B] !text-[#EDE6DB] !border-[#1F3D2B] hover:!bg-[var(--accent)] hover:!border-[var(--accent)] dark:!bg-[var(--accent)] dark:!border-[var(--accent)] dark:hover:!bg-[var(--accent-hover)]">
                           Institution Login
                         </Link>
                       </div>
-                      <div className="pt-1">
-                        <Link to="/signup" className="text-xs text-[var(--accent)] font-medium hover:underline block text-center">
-                          Create a new account →
+                      <div className="pt-1 flex items-center justify-between text-xs">
+                        <Link to="/signup" className="text-[var(--accent)] font-medium hover:underline">
+                          Create account →
+                        </Link>
+                        <Link to="/institutions" className="text-[var(--text-muted)] hover:text-[var(--text)] hover:underline">
+                          Model overview
                         </Link>
                       </div>
+                      <Link
+                        to="/visit-card"
+                        className="mt-1 flex items-center justify-between px-2.5 min-h-[40px] rounded-lg bg-[var(--bg)] border border-[var(--border)] hover:bg-[var(--surface-muted)] text-xs font-medium text-[var(--text)]"
+                      >
+                        <span className="inline-flex items-center gap-2">
+                          <QrCode className="w-3.5 h-3.5 text-[var(--accent)]" />
+                          <span>Clinic Visit QR Card</span>
+                        </span>
+                        <ArrowRight className="w-3.5 h-3.5 text-[var(--text-subtle)]" />
+                      </Link>
                     </div>
                   )}
+
+                  <div className="pt-2 border-t border-[var(--border)] space-y-1.5">
+                    <span className="text-[11px] font-medium text-[var(--text-subtle)] block px-0.5">
+                      Appearance
+                    </span>
+                    <div
+                      role="radiogroup"
+                      aria-label="Theme mode"
+                      className="grid grid-cols-3 gap-1 p-1 rounded-lg bg-[var(--surface-muted)] border border-[var(--border)]"
+                    >
+                      {[
+                        { id: 'system', label: 'System', Icon: Monitor },
+                        { id: 'light', label: 'Light', Icon: Sun },
+                        { id: 'dark', label: 'Dark', Icon: Moon },
+                      ].map(({ id, label, Icon }) => {
+                        const active = mode === id
+                        return (
+                          <button
+                            key={id}
+                            type="button"
+                            role="radio"
+                            aria-checked={active}
+                            onClick={() => setMode(id)}
+                            className={`flex items-center justify-center gap-1 min-h-[30px] rounded-md text-[11px] font-medium transition-colors ${
+                              active
+                                ? 'bg-[var(--surface)] text-[var(--text)] shadow-xs border border-[var(--border)]'
+                                : 'text-[var(--text-muted)] hover:text-[var(--text)] border border-transparent'
+                            }`}
+                          >
+                            <Icon className="w-3 h-3" strokeWidth={1.75} />
+                            <span>{label}</span>
+                          </button>
+                        )
+                      })}
+                    </div>
+                  </div>
 
                   <div className="pt-1 space-y-2">
                     <PWAInstallButton compact />
@@ -353,7 +463,7 @@ export default function Navbar() {
 
           <button
             type="button"
-            className="md:hidden min-w-[44px] min-h-[44px] flex items-center justify-center text-[var(--text)] rounded-lg hover:bg-[var(--surface-muted)]"
+            className="lg:hidden min-w-[40px] sm:min-w-[44px] min-h-[40px] sm:min-h-[44px] flex items-center justify-center text-[var(--text)] rounded-lg hover:bg-[var(--surface-muted)]"
             onClick={() => {
               setMobileOpen((o) => !o)
               setSearchOpen(false)
@@ -436,9 +546,9 @@ export default function Navbar() {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -6 }}
             transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
-            className="md:hidden bg-[var(--surface)] border-t border-[var(--border)] px-5 pb-5 pt-2 flex flex-col gap-0.5 max-h-[75dvh] overflow-y-auto shadow-lg"
+            className="lg:hidden bg-[var(--surface)] border-t border-[var(--border)] px-5 pb-5 pt-2 flex flex-col gap-0.5 max-h-[75dvh] overflow-y-auto shadow-lg"
           >
-            {[...navItems, ['/media', 'Media'], [user ? '/support' : '/about', 'Support']].map(([to, label]) => (
+            {[...navItems, ['/visit-card', 'Clinic Visit QR Card'], ['/media', t('nav_media')], [user ? '/support' : '/about', t('nav_support')]].map(([to, label]) => (
               <NavLink
                 key={to}
                 to={to}

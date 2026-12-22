@@ -20,7 +20,7 @@ export function ResilientImage({
   return (
     <figure className={`space-y-2 ${className}`}>
       <div
-        className={`relative overflow-hidden rounded-md border border-neutral-200 bg-neutral-100 ${aspectClass}`}
+        className={`relative overflow-hidden rounded-sm border border-[var(--border)] bg-[var(--surface-muted)] ${aspectClass}`}
       >
         {!failed && src ? (
           <img
@@ -32,9 +32,9 @@ export function ResilientImage({
             className={`w-full h-full object-cover ${imgClassName}`}
           />
         ) : (
-          <div className="w-full h-full flex flex-col items-center justify-center p-6 text-center bg-gradient-to-br from-neutral-100 to-neutral-200 text-neutral-600">
+          <div className="w-full h-full flex flex-col items-center justify-center p-6 text-center bg-gradient-to-br from-neutral-100 to-neutral-200 text-[var(--text-muted)]">
             <ImageOff className="w-6 h-6 text-neutral-400 mb-2" />
-            <p className="text-xs font-medium text-neutral-700 max-w-xs">{alt}</p>
+            <p className="text-xs font-medium text-[var(--text-muted)] max-w-xs">{alt}</p>
           </div>
         )}
       </div>
@@ -42,9 +42,9 @@ export function ResilientImage({
       {(figureLabel || caption || sourceNote) && (
         <figcaption className="space-y-1">
           {(figureLabel || caption) && (
-            <p className="text-xs text-neutral-700 leading-relaxed">
+            <p className="text-xs text-[var(--text-muted)] leading-relaxed">
               {figureLabel && (
-                <span className="font-mono text-[11px] text-neutral-500 mr-1.5">
+                <span className="font-mono text-[11px] text-[var(--text-subtle)] mr-1.5">
                   {figureLabel}
                 </span>
               )}
@@ -52,7 +52,7 @@ export function ResilientImage({
             </p>
           )}
           {sourceNote && (
-            <p className="text-[11px] text-neutral-500 leading-snug">{sourceNote}</p>
+            <p className="text-[11px] text-[var(--text-subtle)] leading-snug">{sourceNote}</p>
           )}
         </figcaption>
       )}

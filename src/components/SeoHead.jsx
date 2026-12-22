@@ -1,62 +1,10 @@
 import { useEffect } from 'react'
 import { useLocation } from 'react-router-dom'
-
-const ROUTE_SEO = {
-  '/': {
-    title: 'Sentinel Health – Zambian E-Health & Clinic Finder',
-    description:
-      'Consult Sentinel AI Doctor, locate 2,843 Zambian clinics and hospitals, verify natural remedies, and manage family health records.',
-    index: true,
-  },
-  '/doctor': {
-    title: 'AI Doctor Consultation – Sentinel Health Zambia',
-    description:
-      'Get structured symptom guidance, red-flag emergency screening, and clinic preparation in English, Bemba, Nyanja, Tonga, or Lozi.',
-    index: true,
-  },
-  '/services': {
-    title: 'Health Services, Triage & ORS Guide – Sentinel Health',
-    description:
-      'Check symptoms with clinical triage, log blood pressure and BMI, mix WHO Oral Rehydration Salts safely, and track medications.',
-    index: true,
-  },
-  '/hospitals': {
-    title: '2,843 Zambian Hospitals & Clinics Directory – Sentinel',
-    description:
-      'Search verified Zambian hospitals, clinics, emergency departments, and district health facilities across all 10 provinces.',
-    index: true,
-  },
-  '/remedies': {
-    title: 'Natural Remedies & Medication Safety – Sentinel Health',
-    description:
-      'Check evidence-based herb and prescription medicine safety interactions for common Zambian natural remedies before use.',
-    index: true,
-  },
-  '/media': {
-    title: 'Public Health Media & Resources – Sentinel Health',
-    description:
-      'Browse preventive health guides, malaria awareness briefings, maternal wellness sheets, and community emergency numbers.',
-    index: true,
-  },
-  '/about': {
-    title: 'About Sentinel Health – Mission & Clinical Standards',
-    description:
-      'Learn how Sentinel Health combines accessible E-Health tools for families with public health readiness across Zambia.',
-    index: true,
-  },
-  '/terms': {
-    title: 'Terms of Service & Medical Disclaimer – Sentinel Health',
-    description:
-      'Review Sentinel Health terms of service, clinical guidance disclaimers, and user privacy commitments.',
-    index: true,
-  },
-  '/signup/staff': {
-    title: 'Clinical Staff Registration – Sentinel Health Zambia',
-    description:
-      'Register as verified Zambian clinical staff to submit hospital updates and support community health directories.',
-    index: true,
-  },
-}
+import {
+  buildStructuredDataGraph,
+  getRouteSeo,
+  serializeJsonLdSafely,
+} from '../lib/seoRoutes.js'
 
 function upsertMeta(attrName, attrValue, content) {
   let el = document.head.querySelector(`meta[${attrName}="${attrValue}"]`)
@@ -68,34 +16,50 @@ function upsertMeta(attrName, attrValue, content) {
   el.setAttribute('content', content)
 }
 
-function upsertCanonical(href) {
-  let el = document.head.querySelector('link[rel="canonical"]')
+function upsertLinkRel(rel, href, extraAttrs = {}) {
+  const selectorParts = Object.entries(extraAttrs)
+    .map(([k, v]) => `[${k}="${v}"]`)
+    .join('')
+  let el = document.head.querySelector(`link[rel="${rel}"]${selectorParts}`)
   if (!el) {
     el = document.createElement('link')
-    el.setAttribute('rel', 'canonical')
+    el.setAttribute('rel', rel)
+    Object.entries(extraAttrs).forEach(([k, v]) => el.setAttribute(k, v))
     document.head.appendChild(el)
   }
   el.setAttribute('href', href)
+}
+
+function upsertStructuredData(graphObj) {
+  let el = document.getElementById('sentinel-structured-data')
+  if (!el) {
+    el = document.createElement('script')
+    el.setAttribute('type', 'application/ld+json')
+    el.setAttribute('id', 'sentinel-structured-data')
+    document.head.appendChild(el)
+  }
+  el.textContent = serializeJsonLdSafely(graphObj)
 }
 
 export function SeoHead() {
   const location = useLocation()
 
   useEffect(() => {
-    const pathname = location.pathname === '/' ? '/' : location.pathname.replace(/\/+$/, '')
-    const meta = ROUTE_SEO[pathname] || {
-      title: 'Sentinel Health – Zambian E-Health & Clinic Finder',
-      description:
-        'Consult Sentinel AI Doctor, locate 2,843 Zambian clinics and hospitals, verify natural remedies, and manage family health records.',
-      index: false,
-    }
-
-    const canonicalUrl = `${window.location.origin}${pathname}`
-    const imageUrl = `${window.location.origin}/assets/aistudio/hero_health_bg.jpg`
+    const meta = getRouteSeo(location.pathname)
+    const origin = window.location.origin
+    const canonicalUrl = meta.pathname === '/' ? `${origin}/` : `${origin}${meta.pathname}`
+    const imageUrl = `${origin}${meta.image.path}`
 
     document.title = meta.title
-    upsertCanonical(canonicalUrl)
+    upsertLinkRel('canonical', canonicalUrl)
+    upsertLinkRel('alternate', canonicalUrl, { hreflang: 'en-ZM' })
+    upsertLinkRel('alternate', canonicalUrl, { hreflang: 'x-default' })
+
     upsertMeta('name', 'description', meta.description)
+    upsertMeta('name', 'keywords', meta.keywords)
+    upsertMeta('name', 'geo.region', 'ZM')
+    upsertMeta('name', 'geo.country', 'ZM')
+    upsertMeta('name', 'geo.placename', 'Lusaka, Zambia')
     upsertMeta(
       'name',
       'robots',
@@ -104,14 +68,27 @@ export function SeoHead() {
         : 'noindex, nofollow'
     )
 
+    upsertMeta('property', 'og:type', meta.ogType || 'website')
+    upsertMeta('property', 'og:site_name', 'Sentinel Health')
+    upsertMeta('property', 'og:locale', 'en_ZM')
     upsertMeta('property', 'og:title', meta.title)
     upsertMeta('property', 'og:description', meta.description)
     upsertMeta('property', 'og:url', canonicalUrl)
     upsertMeta('property', 'og:image', imageUrl)
+    upsertMeta('property', 'og:image:secure_url', imageUrl)
+    upsertMeta('property', 'og:image:type', meta.image.type)
+    upsertMeta('property', 'og:image:width', meta.image.width)
+    upsertMeta('property', 'og:image:height', meta.image.height)
+    upsertMeta('property', 'og:image:alt', meta.image.alt)
 
+    upsertMeta('name', 'twitter:card', 'summary_large_image')
+    upsertMeta('name', 'twitter:url', canonicalUrl)
     upsertMeta('name', 'twitter:title', meta.title)
     upsertMeta('name', 'twitter:description', meta.description)
     upsertMeta('name', 'twitter:image', imageUrl)
+    upsertMeta('name', 'twitter:image:alt', meta.image.alt)
+
+    upsertStructuredData(buildStructuredDataGraph(meta.pathname, origin))
   }, [location.pathname])
 
   return null

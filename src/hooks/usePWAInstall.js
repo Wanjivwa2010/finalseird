@@ -57,15 +57,89 @@ export function useOnlineStatus() {
   )
 
   useEffect(() => {
-    const onOnline = () => setIsOnline(true)
+    let active = true
+
+    const probeConnectivity = async () => {
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        if (active) setIsOnline(false)
+        return
+      }
+      if (typeof fetch !== 'function') {
+        if (active) setIsOnline(true)
+        return
+      }
+      const controller = new AbortController()
+      const timer = setTimeout(() => controller.abort(), 3500)
+      try {
+        const res = await fetch('/api/health', {
+          method: 'GET',
+          cache: 'no-store',
+          signal: controller.signal,
+        })
+        if (active) setIsOnline(res.ok || res.status < 500)
+      } catch {
+        // Fallback to navigator.onLine if local endpoint unavailable in static preview,
+        // otherwise mark offline on network failure.
+        if (active) setIsOnline(false)
+      } finally {
+        clearTimeout(timer)
+      }
+    }
+
+    const onOnline = () => {
+      setIsOnline(true)
+      probeConnectivity()
+    }
     const onOffline = () => setIsOnline(false)
+    const onFocus = () => probeConnectivity()
+
+    probeConnectivity()
     window.addEventListener('online', onOnline)
     window.addEventListener('offline', onOffline)
+    window.addEventListener('focus', onFocus)
+
     return () => {
+      active = false
       window.removeEventListener('online', onOnline)
       window.removeEventListener('offline', onOffline)
+      window.removeEventListener('focus', onFocus)
     }
   }, [])
 
   return isOnline
+}
+
+export function useConnectionStatus() {
+  const isOnline = useOnlineStatus()
+  const [isSlow, setIsSlow] = useState(false)
+  const [justReconnected, setJustReconnected] = useState(false)
+
+  useEffect(() => {
+    const conn = typeof navigator !== 'undefined' ? navigator.connection : null
+    if (!conn) return undefined
+
+    const evaluate = () => {
+      const type = conn.effectiveType || ''
+      setIsSlow(type === 'slow-2g' || type === '2g' || Boolean(conn.saveData))
+    }
+    evaluate()
+    conn.addEventListener?.('change', evaluate)
+    return () => conn.removeEventListener?.('change', evaluate)
+  }, [])
+
+  useEffect(() => {
+    let timer = null
+    const onOnline = () => {
+      setJustReconnected(true)
+      clearTimeout(timer)
+      timer = setTimeout(() => setJustReconnected(false), 3000)
+    }
+    window.addEventListener('online', onOnline)
+    return () => {
+      clearTimeout(timer)
+      window.removeEventListener('online', onOnline)
+    }
+  }, [])
+
+  return { isOnline, isSlow, justReconnected }
 }

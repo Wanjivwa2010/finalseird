@@ -63,27 +63,27 @@ export function OutbreakAlertBanner({
     evaluation.severity === 'critical'
       ? {
           container:
-            'bg-[var(--danger-soft)] border-[rgba(185,28,28,0.32)] text-[#7F1D1D]',
+            'bg-[var(--danger-soft)] border-[rgba(var(--danger-rgb),0.32)] text-[var(--text)]',
           stateText: 'text-[var(--danger)]',
-          mutedText: 'text-[#991B1B]',
-          divider: 'border-[rgba(185,28,28,0.18)]',
+          mutedText: 'text-[var(--text-muted)]',
+          divider: 'border-[rgba(var(--danger-rgb),0.2)]',
           Icon: ShieldAlert,
         }
       : evaluation.severity === 'elevated'
       ? {
           container:
-            'bg-[var(--warning-soft)] border-[rgba(180,83,9,0.32)] text-[#78350F]',
+            'bg-[var(--warning-soft)] border-[rgba(var(--warning-rgb),0.32)] text-[var(--text)]',
           stateText: 'text-[var(--warning)]',
-          mutedText: 'text-[#92400E]',
-          divider: 'border-[rgba(180,83,9,0.18)]',
+          mutedText: 'text-[var(--text-muted)]',
+          divider: 'border-[rgba(var(--warning-rgb),0.2)]',
           Icon: AlertTriangle,
         }
       : {
           container:
-            'bg-[var(--accent-soft)] border-[rgba(4,120,87,0.28)] text-[#064E3B]',
-          stateText: 'text-[var(--accent)]',
-          mutedText: 'text-[#065F46]',
-          divider: 'border-[rgba(4,120,87,0.18)]',
+            'bg-[var(--accent-soft)] border-[rgba(var(--accent-rgb),0.28)] text-[var(--text)]',
+          stateText: 'text-[var(--accent-text)]',
+          mutedText: 'text-[var(--text-muted)]',
+          divider: 'border-[rgba(var(--accent-rgb),0.2)]',
           Icon: CheckCircle2,
         }
 
@@ -94,7 +94,7 @@ export function OutbreakAlertBanner({
       <div
         role="status"
         aria-live="polite"
-        className={`flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 rounded-xl border ${palette.container}`}
+        className={`flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 rounded border ${palette.container}`}
       >
         <div className="flex items-center gap-2 text-xs font-medium">
           <StateIcon className={`w-4 h-4 shrink-0 ${palette.stateText}`} />
@@ -119,7 +119,7 @@ export function OutbreakAlertBanner({
     <section
       role={evaluation.severity === 'critical' ? 'alert' : 'status'}
       aria-live="polite"
-      className={`rounded-xl border p-4 sm:p-5 transition-colors ${palette.container}`}
+      className={`rounded border p-4 sm:p-5 transition-colors ${palette.container}`}
     >
       <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-4">
         <div className="space-y-2 min-w-0">
@@ -141,7 +141,7 @@ export function OutbreakAlertBanner({
             </span>
           </div>
 
-          <h3 className="font-display font-bold text-sm sm:text-base leading-snug">
+          <h3 className="font-display font-normal text-sm sm:text-base leading-snug">
             {evaluation.headline}
           </h3>
 

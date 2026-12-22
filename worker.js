@@ -1,4 +1,5 @@
 import { onRequest as handleApiRequest } from './functions/api/[[path]].js'
+import { buildRobotsTxt, buildSitemapXml, injectSeoIntoHtml } from './src/lib/seoRoutes.js'
 
 function withSecurityHeaders(response, isHtml = false) {
   const headers = new Headers(response.headers)
@@ -28,10 +29,39 @@ export default {
       return withSecurityHeaders(apiRes, false)
     }
 
+    if (url.pathname === '/robots.txt') {
+      return withSecurityHeaders(
+        new Response(buildRobotsTxt(url.origin), {
+          headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+        }),
+        false
+      )
+    }
+
+    if (url.pathname === '/sitemap.xml') {
+      return withSecurityHeaders(
+        new Response(buildSitemapXml(url.origin), {
+          headers: { 'Content-Type': 'application/xml; charset=utf-8' },
+        }),
+        false
+      )
+    }
+
     if (env.ASSETS) {
       const assetRes = await env.ASSETS.fetch(request)
       const contentType = assetRes.headers.get('Content-Type') || ''
-      return withSecurityHeaders(assetRes, contentType.includes('text/html'))
+      if (contentType.includes('text/html')) {
+        const html = injectSeoIntoHtml(await assetRes.text(), url.pathname, url.origin)
+        const headers = new Headers(assetRes.headers)
+        headers.delete('content-length')
+        const htmlRes = new Response(html, {
+          status: assetRes.status,
+          statusText: assetRes.statusText,
+          headers,
+        })
+        return withSecurityHeaders(htmlRes, true)
+      }
+      return withSecurityHeaders(assetRes, false)
     }
 
     return new Response('Static assets binding (ASSETS) is not configured.', { status: 500 })

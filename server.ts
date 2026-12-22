@@ -1,6 +1,8 @@
 import express from 'express'
+import fs from 'fs'
 import path from 'path'
-import { GoogleGenAI, ThinkingLevel } from '@google/genai'
+import { GoogleGenAI } from '@google/genai'
+import { buildRobotsTxt, buildSitemapXml, injectSeoIntoHtml } from './src/lib/seoRoutes.js'
 
 type ChatMessageInput = {
   role?: string
@@ -8,133 +10,161 @@ type ChatMessageInput = {
   text?: string
 }
 
-function resolveModelConfig(modelType = 'general') {
-  switch (modelType) {
-    case 'fast':
-      return {
-        model: 'gemini-3.1-flash-lite',
-        thinkingConfig: { thinkingLevel: ThinkingLevel.MINIMAL },
-      }
-    case 'deep':
-      return {
-        model: 'gemini-4-hydrogen',
-        thinkingConfig: { thinkingLevel: ThinkingLevel.XHIGH },
-      }
-    case 'complex':
-      return {
-        model: 'gemini-4-hydrogen',
-        thinkingConfig: { thinkingLevel: ThinkingLevel.HIGH },
-      }
-    case 'general':
-    default:
-      return {
-        model: 'gemini-4-hydrogen',
-        thinkingConfig: { thinkingLevel: ThinkingLevel.MEDIUM },
-      }
-  }
+type InteractionTextStep =
+  | { type: 'user_input'; content: Array<{ type: 'text'; text: string }> }
+  | { type: 'model_output'; content: Array<{ type: 'text'; text: string }> }
+
+type ThinkingLevel = 'minimal' | 'low' | 'medium' | 'high' | 'xhigh'
+
+const GEMINI_DEFAULT_MODEL = 'gemini-3.5-flash-lite'
+
+let cachedGeminiClient: { key: string; client: GoogleGenAI } | null = null
+
+function cleanSecret(raw?: string) {
+  return String(raw || '')
+    .trim()
+    .replace(/^['"]+|['"]+$/g, '')
+    .replace(/^Bearer\s+/i, '')
+    .trim()
 }
 
-function buildNormalizedHistoryAndLatest(messages: ChatMessageInput[]) {
+function getConfiguredGeminiApiKey() {
+  return cleanSecret(process.env.GEMINI_API_KEY)
+}
+
+function getConfiguredGeminiModel() {
+  return String(process.env.GEMINI_MODEL || '').trim() || GEMINI_DEFAULT_MODEL
+}
+
+function getGeminiClient(): GoogleGenAI | null {
+  const apiKey = getConfiguredGeminiApiKey()
+  if (!apiKey) return null
+  if (cachedGeminiClient && cachedGeminiClient.key === apiKey) {
+    return cachedGeminiClient.client
+  }
+  const client = new GoogleGenAI({
+    apiKey,
+    httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
+  })
+  cachedGeminiClient = { key: apiKey, client }
+  return client
+}
+
+function getAllowedCorsOrigins(): Set<string> {
+  const origins = new Set<string>()
+  const rawList = [process.env.CORS_ORIGINS, process.env.FRONTEND_URL]
+    .filter(Boolean)
+    .join(',')
+
+  for (const item of rawList.split(',')) {
+    const trimmed = item.trim().replace(/\/+$/, '')
+    if (!trimmed) continue
+    try {
+      const parsed = new URL(trimmed)
+      if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+        origins.add(parsed.origin)
+      }
+    } catch {
+      // ignore malformed origin entries
+    }
+  }
+
+  if (process.env.NODE_ENV !== 'production') {
+    origins.add('http://localhost:3000')
+    origins.add('http://localhost:5173')
+    origins.add('http://127.0.0.1:3000')
+    origins.add('http://127.0.0.1:5173')
+  }
+
+  return origins
+}
+
+function isOriginAllowed(origin: string, allowedOrigins: Set<string>): boolean {
+  const normalized = origin.trim().replace(/\/+$/, '')
+  if (allowedOrigins.has(normalized)) return true
+  if (
+    process.env.ALLOW_VERCEL_PREVIEWS === 'true' &&
+    /^https:\/\/[a-z0-9-]+(?:-[a-z0-9-]+)*\.vercel\.app$/i.test(normalized)
+  ) {
+    return true
+  }
+  return false
+}
+
+function buildInteractionInput(messages: ChatMessageInput[]): string | InteractionTextStep[] | null {
   const cleaned = messages
+    .slice(-20)
     .map((m) => ({
       role: m.role === 'assistant' || m.role === 'model' ? 'model' : 'user',
-      text: String(m.content ?? m.text ?? '').trim(),
+      text: String(m.content ?? m.text ?? '').trim().slice(0, 4000),
     }))
     .filter((m) => m.text.length > 0)
 
-  if (cleaned.length === 0) {
-    return { history: [], latestMessage: '' }
+  const firstUserIdx = cleaned.findIndex((m) => m.role === 'user')
+  const trimmed = firstUserIdx === -1 ? [] : cleaned.slice(firstUserIdx)
+  if (trimmed.length === 0) return null
+
+  if (trimmed.length === 1) {
+    return trimmed[0].text
   }
 
-  let lastUserIdx = -1
-  for (let i = cleaned.length - 1; i >= 0; i--) {
-    if (cleaned[i].role === 'user') {
-      lastUserIdx = i
-      break
+  // Merge consecutive messages from the same role for clean turn alternation
+  const merged: Array<{ role: 'user' | 'model'; text: string }> = []
+  for (const item of trimmed) {
+    const last = merged[merged.length - 1]
+    if (last && last.role === item.role) {
+      last.text += `\n\n${item.text}`
+    } else {
+      merged.push({ role: item.role as 'user' | 'model', text: item.text })
     }
   }
 
-  if (lastUserIdx === -1) {
-    return { history: [], latestMessage: cleaned[cleaned.length - 1].text }
-  }
-
-  const latestMessage = cleaned[lastUserIdx].text
-  const prior = cleaned.slice(0, lastUserIdx)
-
-  // Gemini multi-turn history must begin with a user turn
-  const firstUserIdx = prior.findIndex((m) => m.role === 'user')
-  const trimmedPrior = firstUserIdx === -1 ? [] : prior.slice(firstUserIdx)
-
-  const history = trimmedPrior.map((m) => ({
-    role: m.role as 'user' | 'model',
-    parts: [{ text: m.text }],
+  return merged.map((turn): InteractionTextStep => ({
+    type: turn.role === 'model' ? 'model_output' : 'user_input',
+    content: [{ type: 'text', text: turn.text }],
   }))
-
-  return { history, latestMessage }
 }
 
 function formatGeminiError(error: any): { status: number; message: string } {
-  const rawMessage = String(error?.message || 'Unable to reach AI service.')
-  const statusCode = Number(error?.status || error?.code || 0)
+  const rawStatus = Number(error?.status ?? error?.statusCode ?? error?.code)
+  const rawMsg = String(error?.message || 'Unable to reach Gemini AI service.')
+  const upper = rawMsg.toUpperCase()
 
   if (
-    statusCode === 403 ||
-    rawMessage.includes('PERMISSION_DENIED') ||
-    statusCode === 400 && rawMessage.includes('API_KEY') ||
-    rawMessage.includes('API_KEY_INVALID')
+    rawStatus === 401 ||
+    rawStatus === 403 ||
+    upper.includes('API_KEY_INVALID') ||
+    upper.includes('PERMISSION_DENIED')
   ) {
     return {
-      status: statusCode === 403 ? 403 : 400,
+      status: rawStatus === 401 ? 401 : 403,
       message:
-        'Gemini API key is invalid or unauthorized. Please verify GEMINI_API_KEY in Settings > Secrets.',
+        'Gemini API key is invalid or unauthorized. Please check GEMINI_API_KEY in Settings > Secrets or your Render environment variables.',
     }
   }
 
-  if (statusCode === 429 || rawMessage.includes('RESOURCE_EXHAUSTED')) {
+  if (rawStatus === 429 || upper.includes('RESOURCE_EXHAUSTED')) {
     return {
       status: 429,
       message:
-        'Gemini API quota exceeded. Please wait briefly or check your key tier in Settings > Secrets.',
+        'Gemini API rate limit or quota reached. Please wait a moment and try again, or verify your billing tier in Settings > Secrets.',
     }
   }
 
-  if (statusCode === 404 || rawMessage.includes('NOT_FOUND')) {
+  if (rawStatus === 404 || upper.includes('NOT_FOUND')) {
     return {
       status: 404,
       message:
-        'Requested Gemini model was not found. Switching to Standard (gemini-4-hydrogen) or Fast (gemini-3.1-flash-lite) is recommended.',
+        `Configured Gemini model (${getConfiguredGeminiModel()}) was not found. Verify GEMINI_MODEL on the server.`,
     }
   }
 
-  return {
-    status: statusCode >= 400 && statusCode < 600 ? statusCode : 500,
-    message: rawMessage,
+  const status = rawStatus >= 400 && rawStatus < 600 ? rawStatus : 502
+  if (status >= 500) {
+    console.warn(`Gemini upstream error (${status}):`, rawMsg.slice(0, 300))
+    return { status, message: 'AI service is temporarily unavailable. Please try again shortly.' }
   }
-}
-
-async function withRetry<T>(fn: () => Promise<T>, maxAttempts = 2): Promise<T> {
-  let lastErr: unknown
-  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-    try {
-      return await fn()
-    } catch (err: any) {
-      lastErr = err
-      const code = Number(err?.status || err?.code || 0)
-      const msg = String(err?.message || '')
-      const isNonRetryable =
-        code === 400 ||
-        code === 401 ||
-        code === 403 ||
-        code === 404 ||
-        msg.includes('API_KEY_INVALID') ||
-        msg.includes('PERMISSION_DENIED')
-      if (isNonRetryable || attempt === maxAttempts) {
-        throw err
-      }
-      await new Promise((resolve) => setTimeout(resolve, 350 * attempt))
-    }
-  }
-  throw lastErr
+  return { status, message: 'Unable to process this request. Please review your input and try again.' }
 }
 
 const ASSISTANT_ROLE_INSTRUCTIONS: Record<string, string> = {
@@ -166,32 +196,11 @@ Explain compartmental outbreak dynamics (SEIRD: Susceptible, Exposed, Infected, 
 async function startServer() {
   const app = express()
   const PORT = process.env.NODE_ENV === 'production' ? Number(process.env.PORT) || 3000 : 3000
+  const allowedCorsOrigins = getAllowedCorsOrigins()
 
+  app.set('trust proxy', 1)
+  app.disable('x-powered-by')
   app.use(express.json({ limit: '1mb' }))
-
-  // Lazy initialize Gemini client
-  let genAI: GoogleGenAI | null = null
-  let cachedApiKey = ''
-  function getConfiguredApiKey() {
-    return (process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || '').trim()
-  }
-
-  function getGenAI() {
-    const apiKey = getConfiguredApiKey()
-    if (!apiKey) {
-      return null
-    }
-    if (!genAI || cachedApiKey !== apiKey) {
-      cachedApiKey = apiKey
-      genAI = new GoogleGenAI({
-        apiKey,
-        httpOptions: {
-          headers: { 'User-Agent': 'aistudio-build' },
-        },
-      })
-    }
-    return genAI
-  }
 
   function sanitizeServerValue(val: unknown): unknown {
     if (typeof val === 'string') {
@@ -231,36 +240,225 @@ async function startServer() {
     return sanitizeServerValue(body) as Record<string, any>
   }
 
-  app.disable('x-powered-by')
+  const rateBuckets = new Map<string, number[]>()
+  function createRateLimiter(maxRequests: number, windowMs: number) {
+    return (req: express.Request, res: express.Response, next: express.NextFunction) => {
+      const ip = String(req.ip || req.socket?.remoteAddress || 'unknown').slice(0, 64)
+      const bucketKey = `${req.baseUrl}${req.path}:${ip}`
+      const now = Date.now()
+      const cutoff = now - windowMs
+      const timestamps = (rateBuckets.get(bucketKey) || []).filter((t) => t > cutoff)
+      if (timestamps.length >= maxRequests) {
+        const retryAfterSec = Math.max(1, Math.ceil((timestamps[0] + windowMs - now) / 1000))
+        res.setHeader('Retry-After', String(retryAfterSec))
+        return res.status(429).json({
+          error: 'Too many requests. Please wait a moment before trying again.',
+        })
+      }
+      timestamps.push(now)
+      rateBuckets.set(bucketKey, timestamps)
+      if (rateBuckets.size > 5000) {
+        for (const [k, list] of rateBuckets.entries()) {
+          if (list.length === 0 || list[list.length - 1] <= cutoff) {
+            rateBuckets.delete(k)
+          }
+        }
+      }
+      next()
+    }
+  }
+
+  const aiRateLimit = createRateLimiter(25, 60_000)
+  const billingRateLimit = createRateLimiter(10, 60_000)
+
   app.use((_req, res, next) => {
     res.setHeader('X-Content-Type-Options', 'nosniff')
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin')
     res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups')
     res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(self)')
+    res.setHeader('X-DNS-Prefetch-Control', 'off')
+    res.setHeader('X-Permitted-Cross-Domain-Policies', 'none')
+    if (process.env.NODE_ENV === 'production') {
+      res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains')
+    }
     next()
   })
 
-  app.use('/api', (_req, res, next) => {
+  // Strict allowlist CORS for Vercel frontend -> Render backend requests
+  app.use('/api', (req, res, next) => {
     res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate')
     res.setHeader('Content-Security-Policy', "default-src 'none'; object-src 'none'; base-uri 'self'")
+
+    const origin = typeof req.headers.origin === 'string' ? req.headers.origin : ''
+    if (origin) {
+      res.setHeader('Vary', 'Origin')
+      if (isOriginAllowed(origin, allowedCorsOrigins)) {
+        res.setHeader('Access-Control-Allow-Origin', origin)
+        res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS')
+        res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Accept, Authorization')
+        res.setHeader('Access-Control-Max-Age', '86400')
+      } else if (req.method === 'OPTIONS') {
+        return res.status(403).json({ error: 'Origin not allowed by CORS policy.' })
+      }
+    }
+
+    if (req.method === 'OPTIONS') {
+      return res.status(204).end()
+    }
+
     next()
   })
 
-  // Health endpoint
-  app.get('/api/health', (req, res) => {
+  // Health endpoint (used by Render health check & monitoring)
+  app.get('/api/health', (_req, res) => {
+    const geminiConfigured = Boolean(getConfiguredGeminiApiKey())
+    const activeModel = getConfiguredGeminiModel()
     res.json({
       status: 'ok',
-      aiConfigured: Boolean(getConfiguredApiKey()),
+      aiConfigured: geminiConfigured,
+      provider: geminiConfigured ? 'gemini' : 'none',
+      geminiConfigured,
+      corsOriginsCount: allowedCorsOrigins.size,
       models: {
-        general: 'gemini-4-hydrogen',
-        deep: 'gemini-4-hydrogen',
-        fast: 'gemini-3.1-flash-lite',
+        chat: activeModel,
+        general: activeModel,
+        deep: activeModel,
+        fast: activeModel,
       },
       timestamp: new Date().toISOString(),
     })
   })
 
-  // General Multi-Turn Sentinel Gemini Chatbot Endpoint (supports SSE streaming & JSON, POST & GET)
+  async function forwardToGemini({
+    systemInstruction,
+    messages,
+    wantsStream,
+    res,
+    role,
+    includeRoleInJson,
+    thinkingLevel = 'low',
+  }: {
+    systemInstruction: string
+    messages: ChatMessageInput[]
+    wantsStream: boolean
+    res: express.Response
+    role?: string
+    includeRoleInJson?: boolean
+    thinkingLevel?: ThinkingLevel
+  }) {
+    const ai = getGeminiClient()
+    if (!ai) {
+      return res.status(503).json({
+        error:
+          'GEMINI_API_KEY is not configured. Please add GEMINI_API_KEY in Settings > Secrets or your Render environment variables.',
+      })
+    }
+
+    const input = buildInteractionInput(messages)
+    if (!input) {
+      return res.status(400).json({ error: 'A non-empty user message is required.' })
+    }
+
+    const model = getConfiguredGeminiModel()
+    const generationConfig: { thinking_level?: ThinkingLevel } = {}
+    if (model.startsWith('gemini-helium') || model.startsWith('gemini-4-') || model.startsWith('gemini-3')) {
+      generationConfig.thinking_level = thinkingLevel
+    }
+
+    if (wantsStream) {
+      res.setHeader('Content-Type', 'text/event-stream; charset=utf-8')
+      res.setHeader('Cache-Control', 'no-cache, no-transform')
+      res.setHeader('Connection', 'keep-alive')
+      res.setHeader('X-Accel-Buffering', 'no')
+      res.flushHeaders?.()
+
+      res.write(`data: ${JSON.stringify({ type: 'meta', model, provider: 'gemini', role })}\n\n`)
+
+      let closed = false
+      const keepalive = setInterval(() => {
+        if (!closed && !res.writableEnded) {
+          res.write(': keepalive\n\n')
+        }
+      }, 8000)
+
+      res.on('close', () => {
+        if (!res.writableEnded) {
+          closed = true
+        }
+        clearInterval(keepalive)
+      })
+
+      let fullText = ''
+      try {
+        const stream = await ai.interactions.create({
+          model,
+          input,
+          system_instruction: systemInstruction,
+          ...(Object.keys(generationConfig).length > 0 ? { generation_config: generationConfig } : {}),
+          store: false,
+          stream: true,
+        })
+
+        for await (const event of stream) {
+          if (closed || res.writableEnded) break
+          if (
+            event.event_type === 'step.delta' &&
+            event.delta?.type === 'text' &&
+            typeof event.delta.text === 'string' &&
+            event.delta.text.length > 0
+          ) {
+            fullText += event.delta.text
+            res.write(`data: ${JSON.stringify({ type: 'chunk', text: event.delta.text })}\n\n`)
+          }
+        }
+      } catch (err: any) {
+        const errInfo = formatGeminiError(err)
+        console.warn(`Gemini stream error (${errInfo.status}):`, errInfo.message)
+        if (!closed && !res.writableEnded) {
+          res.write(`data: ${JSON.stringify({ type: 'error', error: errInfo.message })}\n\n`)
+          res.end()
+        }
+        return
+      } finally {
+        clearInterval(keepalive)
+      }
+
+      if (closed || res.writableEnded) return
+
+      if (!fullText.trim()) {
+        res.write(
+          `data: ${JSON.stringify({ type: 'error', error: 'Gemini AI returned an empty response.' })}\n\n`
+        )
+      } else {
+        res.write(
+          `data: ${JSON.stringify({ type: 'done', model, provider: 'gemini', reply: fullText })}\n\n`
+        )
+      }
+      res.end()
+      return
+    }
+
+    const interaction = await ai.interactions.create({
+      model,
+      input,
+      system_instruction: systemInstruction,
+      ...(Object.keys(generationConfig).length > 0 ? { generation_config: generationConfig } : {}),
+      store: false,
+    })
+
+    const reply = String(interaction.output_text ?? '').trim()
+    if (!reply) {
+      return res.status(502).json({ error: 'Gemini AI returned an empty response.' })
+    }
+
+    return res.json(
+      includeRoleInJson
+        ? { reply, model, provider: 'gemini', role }
+        : { reply, model, provider: 'gemini' }
+    )
+  }
+
+  // General Multi-Turn Sentinel Chatbot Endpoint (Gemini Flash / gemini-helium)
   const handleAssistantRequest = async (req: express.Request, res: express.Response) => {
     const payload = parseRequestPayload(req)
     const wantsStream =
@@ -271,7 +469,6 @@ async function startServer() {
       const {
         messages,
         role = 'care_guide',
-        modelType = 'fast',
         pageContext = '',
         language = 'en',
       } = payload
@@ -280,15 +477,6 @@ async function startServer() {
         return res.status(400).json({ error: 'Messages array is required.' })
       }
 
-      const ai = getGenAI()
-      if (!ai) {
-        return res.status(500).json({
-          error:
-            'GEMINI_API_KEY is not configured. Please add GEMINI_API_KEY in Settings > Secrets and restart the server.',
-        })
-      }
-
-      const { model, thinkingConfig } = resolveModelConfig(modelType)
       const baseInstruction =
         ASSISTANT_ROLE_INSTRUCTIONS[role] || ASSISTANT_ROLE_INSTRUCTIONS.care_guide
 
@@ -296,185 +484,120 @@ async function startServer() {
         en: 'English',
         bem: 'Bemba (Icibemba) with clear English medical terms where helpful',
         nya: 'Nyanja (Chinyanja) with clear English medical terms where helpful',
+        toi: 'Tonga (Chitonga) with clear English medical terms where helpful',
         ton: 'Tonga (Chitonga) with clear English medical terms where helpful',
+        loz: 'Lozi (Silozi) with clear English medical terms where helpful',
       }
 
       let systemInstruction = `${baseInstruction}\n\nPreferred response language: ${
         languageNames[language] || 'English'
-      }. Keep responses well-structured, concise (around 120–260 words unless asked for deeper detail), and easy to scan.`
+      }. Format clearly with short Markdown section headings (### Heading), concise bullet points, and numbered lists where helpful. Keep replies crisp (around 100–220 words unless asked for deeper detail).`
 
       if (pageContext && typeof pageContext === 'string') {
         systemInstruction += `\n\nCurrent screen context: ${pageContext.slice(0, 200)}`
       }
 
-      const { history, latestMessage } = buildNormalizedHistoryAndLatest(messages)
-      if (!latestMessage) {
-        return res.status(400).json({ error: 'A non-empty user message is required.' })
-      }
-
-      const chat = ai.chats.create({
-        model,
-        history,
-        config: {
-          systemInstruction,
-          thinkingConfig,
-        },
+      await forwardToGemini({
+        systemInstruction,
+        messages,
+        wantsStream,
+        res,
+        role,
+        includeRoleInJson: true,
+        thinkingLevel: 'minimal',
       })
-
-      if (wantsStream) {
-        res.setHeader('Content-Type', 'text/event-stream; charset=utf-8')
-        res.setHeader('Cache-Control', 'no-cache, no-transform')
-        res.setHeader('Connection', 'keep-alive')
-        res.flushHeaders?.()
-
-        res.write(`data: ${JSON.stringify({ type: 'meta', model, role })}\n\n`)
-
-        let fullText = ''
-        const stream = await withRetry(() =>
-          chat.sendMessageStream({ message: latestMessage })
-        )
-
-        for await (const chunk of stream) {
-          const delta = chunk?.text || ''
-          if (delta) {
-            fullText += delta
-            res.write(`data: ${JSON.stringify({ type: 'chunk', text: delta })}\n\n`)
-          }
-        }
-
-        if (!fullText) {
-          res.write(
-            `data: ${JSON.stringify({
-              type: 'error',
-              error: 'Gemini returned an empty response.',
-            })}\n\n`
-          )
-        } else {
-          res.write(`data: ${JSON.stringify({ type: 'done', model, reply: fullText })}\n\n`)
-        }
-        res.end()
-        return
-      }
-
-      const response = await withRetry(() => chat.sendMessage({ message: latestMessage }))
-      if (!response?.text) {
-        return res.status(500).json({ error: 'Gemini returned an empty response.' })
-      }
-
-      res.json({ reply: response.text, model, role })
     } catch (error: any) {
-      console.error('Gemini Assistant Error:', error)
-      const { status, message } = formatGeminiError(error)
-      if (wantsStream && res.headersSent) {
-        res.write(`data: ${JSON.stringify({ type: 'error', error: message })}\n\n`)
+      const errInfo = formatGeminiError(error)
+      console.error('AI Assistant Error:', errInfo.message)
+      if (wantsStream && res.headersSent && !res.writableEnded) {
+        res.write(`data: ${JSON.stringify({ type: 'error', error: errInfo.message })}\n\n`)
         res.end()
         return
       }
-      res.status(status).json({ error: message })
+      if (!res.headersSent) {
+        res.status(errInfo.status).json({ error: errInfo.message })
+      }
     }
   }
-  app.post('/api/ai/assistant', handleAssistantRequest)
-  app.get('/api/ai/assistant', handleAssistantRequest)
+  app.post('/api/ai/assistant', aiRateLimit, handleAssistantRequest)
 
-  // Gemini AI Chat Endpoint (Epidemiology & SEIRD Assistant for Institutional Admins)
+  // AI Chat Endpoint (Epidemiology & Forecasting Assistant for Institutional Users)
   const handleChatRequest = async (req: express.Request, res: express.Response) => {
+    const payload = parseRequestPayload(req)
+    const wantsStream =
+      payload?.stream === true ||
+      String(req.headers.accept || '').includes('text/event-stream')
     try {
       const {
         messages,
         role = 'epidemiologist',
-        modelType = 'fast',
         simulationContext,
-      } = parseRequestPayload(req)
+      } = payload
 
       if (!messages || !Array.isArray(messages) || messages.length === 0) {
         return res.status(400).json({ error: 'Messages array is required' })
       }
 
-      const ai = getGenAI()
-      if (!ai) {
-        return res.status(500).json({
-          error:
-            'GEMINI_API_KEY is not configured. Please add GEMINI_API_KEY in Settings > Secrets and restart the server.',
-        })
-      }
-
-      const { model, thinkingConfig } = resolveModelConfig(modelType)
-
       let systemInstruction = `You are Sentinel's expert Epidemiology & Disease Modeling Assistant.
-You specialize in SEIRD (Susceptible-Exposed-Infected-Recovered-Deceased) compartmental mathematical models, outbreak response strategies for schools and communities, basic reproduction number (R0), herd immunity, vaccination campaigns, non-pharmaceutical interventions (NPIs), and numerical integration methods (Euler & Runge-Kutta 4).
+You specialize in adaptive and predictive compartmental epidemiological modeling, outbreak response strategies for communities and health offices, basic reproduction number (R0), herd immunity, vaccination campaigns, and non-pharmaceutical interventions (NPIs).
 
-Your tone is professional, insightful, scientifically rigorous, yet accessible to public health officers, NGOs, and researchers. Provide structured analyses, actionable recommendations, and clear mathematical explanations when requested.`
+Your tone is professional, insightful, scientifically rigorous, yet accessible to public health officers, NGOs, and researchers. Format clearly with short Markdown section headings (### Heading) and concise bullet points.`
 
       if (role === 'policy_advisor') {
         systemInstruction = `You are Sentinel's Senior Public Health Policy & Outbreak Strategy Advisor.
-You guide health ministries, NGOs, school districts, and municipal authorities in evaluating quarantine protocols, targeted screening, localized closures, vaccination campaigns, and resource allocation based on SEIRD simulation projections.`
+You guide health ministries, NGOs, school districts, and municipal authorities in evaluating quarantine protocols, targeted screening, localized closures, vaccination campaigns, and resource allocation based on adaptive outbreak projections. Format clearly with short Markdown headings and bullet points.`
       } else if (role === 'math_educator') {
-        systemInstruction = `You are Sentinel's Mathematical Epidemiology Educator.
-You explain the differential equations behind SEIRD (dS/dt, dE/dt, dI/dt, dR/dt, dD/dt), transmission rates (beta), incubation periods (1/sigma), recovery rates (gamma), infection fatality rates (mu), density adjustments, and Runge-Kutta 4 approximation in clear, rigorous terms.`
+        systemInstruction = `You are Sentinel's Epidemiological Planning & Forecasting Educator.
+You explain transmission rates, incubation periods, recovery rates, fatality ratios, density adjustments, and forecast uncertainty clearly for analysts and planners. Format clearly with short Markdown headings and bullet points.`
       }
 
-      if (simulationContext) {
+      if (simulationContext && typeof simulationContext === 'object') {
         systemInstruction += `\n\nCURRENT SIMULATION CONTEXT:\n${JSON.stringify(
-          simulationContext,
-          null,
-          2
-        )}`
+          simulationContext
+        ).slice(0, 4000)}`
       }
 
-      const { history, latestMessage } = buildNormalizedHistoryAndLatest(messages)
-      if (!latestMessage) {
-        return res.status(400).json({ error: 'A non-empty user message is required.' })
-      }
-
-      const chat = ai.chats.create({
-        model,
-        history,
-        config: {
-          systemInstruction,
-          thinkingConfig,
-        },
+      await forwardToGemini({
+        systemInstruction,
+        messages,
+        wantsStream,
+        res,
+        role,
+        includeRoleInJson: false,
+        thinkingLevel: 'low',
       })
-
-      const response = await withRetry(() => chat.sendMessage({ message: latestMessage }))
-
-      if (!response?.text) {
-        return res.status(500).json({ error: 'Gemini returned an empty response.' })
-      }
-
-      res.json({ reply: response.text, model })
     } catch (error: any) {
-      console.error('Gemini Chat Error:', error)
-      const { status, message } = formatGeminiError(error)
-      res.status(status).json({ error: message })
+      const errInfo = formatGeminiError(error)
+      console.error('AI Chat Error:', errInfo.message)
+      if (wantsStream && res.headersSent && !res.writableEnded) {
+        res.write(`data: ${JSON.stringify({ type: 'error', error: errInfo.message })}\n\n`)
+        res.end()
+        return
+      }
+      if (!res.headersSent) {
+        res.status(errInfo.status).json({ error: errInfo.message })
+      }
     }
   }
-  app.post('/api/ai/chat', handleChatRequest)
-  app.get('/api/ai/chat', handleChatRequest)
+  app.post('/api/ai/chat', aiRateLimit, handleChatRequest)
 
-  // Gemini AI Doctor Endpoint (E-Health Consultation for Individuals & All Users)
+  // AI Doctor Endpoint (E-Health Consultation for Individuals & All Users)
   const handleDoctorRequest = async (req: express.Request, res: express.Response) => {
+    const payload = parseRequestPayload(req)
+    const wantsStream =
+      payload?.stream === true ||
+      String(req.headers.accept || '').includes('text/event-stream')
     try {
       const {
         messages,
         specialty = 'general_medicine',
         patientProfile,
-        modelType = 'fast',
         language = 'en',
-      } = parseRequestPayload(req)
+      } = payload
 
       if (!messages || !Array.isArray(messages) || messages.length === 0) {
         return res.status(400).json({ error: 'Messages array is required' })
       }
-
-      const ai = getGenAI()
-      if (!ai) {
-        return res.status(500).json({
-          error:
-            'GEMINI_API_KEY is not configured. Please add GEMINI_API_KEY in Settings > Secrets and restart the server.',
-        })
-      }
-
-      const { model, thinkingConfig } = resolveModelConfig(modelType)
 
       const specialtyFocus: Record<string, string> = {
         general_medicine:
@@ -495,7 +618,9 @@ You explain the differential equations behind SEIRD (dS/dt, dE/dt, dI/dt, dR/dt,
         en: 'English',
         bem: 'Bemba (Icibemba) with clear English medical terms where helpful',
         nya: 'Nyanja (Chinyanja) with clear English medical terms where helpful',
+        toi: 'Tonga (Chitonga) with clear English medical terms where helpful',
         ton: 'Tonga (Chitonga) with clear English medical terms where helpful',
+        loz: 'Lozi (Silozi) with clear English medical terms where helpful',
       }
 
       let systemInstruction = `You are Sentinel AI Doctor, a calm, thorough, and evidence-based virtual health guidance clinician inside the Sentinel E-Health platform.
@@ -504,55 +629,57 @@ Preferred response language: ${languageNames[language] || 'English'}
 
 Clinical communication protocol:
 1. Acknowledge the user's symptoms or health question clearly and ask 2–3 targeted clarifying questions when important context is missing (onset, duration, severity, temperature, age group, existing conditions, or current medications).
-2. Always screen for RED-FLAG EMERGENCY SIGNS (difficulty breathing, chest pain, severe bleeding, confusion/unresponsiveness, seizures, inability to keep fluids down, stiff neck, or high fever in infants under 3 months). If any red flags are present or suspected, advise seeking immediate emergency care or calling local emergency services right away.
-3. Organize guidance clearly into: (a) Possible common causes to consider, (b) Safe supportive self-care steps, (c) When to visit a clinic or hospital promptly, and (d) Any relevant medication or natural remedy safety interactions.
-4. Keep advice clear, structured, non-alarmist, and easy to read. Never fabricate lab results or claim to definitively diagnose without physical examination.
-5. End briefly noting that this is educational health guidance and does not replace an in-person licensed physician or emergency care.`
+2. Always screen for RED-FLAG EMERGENCY SIGNS (difficulty breathing, chest pain, severe bleeding, confusion/unresponsiveness, seizures, inability to keep fluids down, stiff neck, or high fever in infants under 3 months). If any red flags are present or suspected, advise seeking immediate emergency care or calling 991, 992, or 112 right away.
+3. Organize guidance cleanly using short Markdown headings:
+   - ### Quick clarifying questions (numbered 1–3)
+   - ### Red-flag warning signs (bullet list of urgent signs)
+   - ### Possible common causes (short bullets)
+   - ### Safe steps right now (practical bullets, including safe ORS/hydration or remedy precautions when relevant)
+   - ### When to visit a clinic (concise bullets)
+4. Keep advice concise, scannable, calm, and easy to read on a phone. Never fabricate lab results or claim to definitively diagnose without an in-person exam.
+5. End with a single brief line noting this is educational guidance and does not replace an in-person clinician.`
 
       if (patientProfile && typeof patientProfile === 'object') {
         systemInstruction += `\n\nPATIENT SELF-REPORTED CONTEXT:\n${JSON.stringify(
-          patientProfile,
-          null,
-          2
-        )}`
+          patientProfile
+        ).slice(0, 3000)}`
       }
 
-      const { history, latestMessage } = buildNormalizedHistoryAndLatest(messages)
-      if (!latestMessage) {
-        return res.status(400).json({ error: 'A non-empty user message is required.' })
-      }
-
-      const chat = ai.chats.create({
-        model,
-        history,
-        config: {
-          systemInstruction,
-          thinkingConfig,
-        },
+      await forwardToGemini({
+        systemInstruction,
+        messages,
+        wantsStream,
+        res,
+        role: specialty,
+        includeRoleInJson: false,
+        thinkingLevel: 'low',
       })
-
-      const response = await withRetry(() => chat.sendMessage({ message: latestMessage }))
-
-      if (!response?.text) {
-        return res.status(500).json({ error: 'AI Doctor returned an empty response.' })
-      }
-
-      res.json({ reply: response.text, model })
     } catch (error: any) {
-      console.error('AI Doctor Error:', error)
-      const { status, message } = formatGeminiError(error)
-      res.status(status).json({ error: message })
+      const errInfo = formatGeminiError(error)
+      console.error('AI Doctor Error:', errInfo.message)
+      if (wantsStream && res.headersSent && !res.writableEnded) {
+        res.write(`data: ${JSON.stringify({ type: 'error', error: errInfo.message })}\n\n`)
+        res.end()
+        return
+      }
+      if (!res.headersSent) {
+        res.status(errInfo.status).json({ error: errInfo.message })
+      }
     }
   }
-  app.post('/api/ai/doctor', handleDoctorRequest)
-  app.get('/api/ai/doctor', handleDoctorRequest)
+  app.post('/api/ai/doctor', aiRateLimit, handleDoctorRequest)
 
   // Payment Gateway Checkout API Simulation / Webhook Handler
-  app.post('/api/billing/checkout', express.json({ limit: '64kb' }), (req, res) => {
+  app.post('/api/billing/checkout', billingRateLimit, express.json({ limit: '64kb' }), (req, res) => {
     try {
       const { plan, cycle, amount, currency, userEmail, userId } = parseRequestPayload(req)
-      if (!plan || !amount) {
-        return res.status(400).json({ success: false, error: 'Missing plan or transaction amount.' })
+      const numericAmount = Number(amount)
+      if (!plan || !Number.isFinite(numericAmount) || numericAmount <= 0 || numericAmount > 1_000_000) {
+        return res.status(400).json({ success: false, error: 'Valid plan and positive transaction amount are required.' })
+      }
+      const cleanEmail = String(userEmail || '').trim().slice(0, 160)
+      if (cleanEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+        return res.status(400).json({ success: false, error: 'Invalid email address format.' })
       }
 
       const txId = `TX-CARD-${Date.now()}-${Math.floor(1000 + Math.random() * 9000)}`
@@ -564,65 +691,111 @@ Clinical communication protocol:
         details: {
           plan: String(plan).slice(0, 60),
           cycle: String(cycle || 'annual').slice(0, 30),
-          amount: String(amount).slice(0, 30),
-          currency: String(currency || 'ZMW').slice(0, 10),
-          userEmail: String(userEmail || '').slice(0, 160),
+          amount: numericAmount.toFixed(2),
+          currency: String(currency || 'ZMW').replace(/[^A-Z]/gi, '').slice(0, 10) || 'ZMW',
+          userEmail: cleanEmail,
           userId: String(userId || '').slice(0, 128),
           timestamp: new Date().toISOString(),
         },
       })
-    } catch (err: any) {
-      res.status(500).json({ success: false, error: err?.message || 'Payment processor exception.' })
+    } catch {
+      res.status(500).json({ success: false, error: 'Payment processor unavailable. Please try again.' })
     }
   })
 
   // Mobile Money Direct Push Prompt API (MTN / Airtel Zambia)
-  app.post('/api/billing/momo-initiate', express.json({ limit: '64kb' }), (req, res) => {
+  app.post('/api/billing/momo-initiate', billingRateLimit, express.json({ limit: '64kb' }), (req, res) => {
     try {
       const { phone, provider, amount, reference } = parseRequestPayload(req)
-      if (!phone || !amount) {
-        return res.status(400).json({ success: false, error: 'Phone number and amount are required.' })
+      const cleanPhone = String(phone || '').replace(/[^\d+\s-]/g, '').trim().slice(0, 24)
+      const digitsOnly = cleanPhone.replace(/\D/g, '')
+      const numericAmount = Number(amount)
+      if (digitsOnly.length < 9 || digitsOnly.length > 15 || !Number.isFinite(numericAmount) || numericAmount <= 0 || numericAmount > 1_000_000) {
+        return res.status(400).json({ success: false, error: 'Valid phone number and positive amount are required.' })
       }
 
-      const cleanPhone = String(phone).slice(0, 30)
       const cleanProvider = String(provider || 'Mobile Money Gateway').slice(0, 40)
-      const txId = String(reference || `MOMO-${Date.now().toString().slice(-6)}`).slice(0, 60)
+      const txId = String(reference || `MOMO-${Date.now().toString().slice(-6)}`).replace(/[^A-Za-z0-9_-]/g, '').slice(0, 60)
       res.json({
         success: true,
         transactionId: txId,
         status: 'prompt_sent',
         message: `Direct USSD push prompt dispatched to ${cleanPhone} via ${cleanProvider}.`,
-        amount: String(amount).slice(0, 30),
+        amount: numericAmount.toFixed(2),
         phone: cleanPhone,
       })
-    } catch (err: any) {
-      res.status(500).json({ success: false, error: err?.message || 'MoMo gateway timeout.' })
+    } catch {
+      res.status(500).json({ success: false, error: 'Mobile money gateway unavailable. Please try again.' })
     }
   })
-
-  // Serve public static assets directly (including aistudio images)
-  const publicPath = path.join(process.cwd(), 'public')
-  app.use(express.static(publicPath))
-  app.use('/assets/aistudio', express.static(path.join(publicPath, 'assets/aistudio')))
 
   // Ensure unmatched /api/* routes always return JSON instead of SPA HTML
   app.use('/api', (req, res) => {
     res.status(404).json({ error: `API route not found: ${req.method} ${req.originalUrl}` })
   })
 
-  // Vite middleware in dev or static files in production
+  function resolveRequestOrigin(req: express.Request): string {
+    const configured = String(process.env.APP_URL || '').trim().replace(/\/+$/, '')
+    if (configured && /^https?:\/\//i.test(configured)) {
+      return configured
+    }
+    const protoHeader = String(req.headers['x-forwarded-proto'] || req.protocol || 'https').split(',')[0].trim()
+    const hostHeader = String(req.headers['x-forwarded-host'] || req.get('host') || '').split(',')[0].trim()
+    if (hostHeader) {
+      return `${protoHeader === 'http' ? 'http' : 'https'}://${hostHeader}`
+    }
+    return 'https://sentihealth.seird.workers.dev'
+  }
+
+  // Dynamic host-aware SEO files (adapt automatically to whichever custom domain hosts Sentinel)
+  app.get('/robots.txt', (req, res) => {
+    res.type('text/plain; charset=utf-8').send(buildRobotsTxt(resolveRequestOrigin(req)))
+  })
+
+  app.get('/sitemap.xml', (req, res) => {
+    res.type('application/xml; charset=utf-8').send(buildSitemapXml(resolveRequestOrigin(req)))
+  })
+
+  // Serve frontend in dev (Vite middleware) or combined production builds.
+  // When deployed API-only on Render (SERVE_STATIC=false or no dist/index.html), expose a JSON root status.
+  const distPath = path.join(process.cwd(), 'dist')
+  const indexHtmlPath = path.join(distPath, 'index.html')
+  const serveStatic = process.env.SERVE_STATIC !== 'false'
+
   if (process.env.NODE_ENV !== 'production') {
+    const publicPath = path.join(process.cwd(), 'public')
+    app.use(express.static(publicPath))
+    app.use('/assets/aistudio', express.static(path.join(publicPath, 'assets/aistudio')))
+
     const { createServer: createViteServer } = await import('vite')
     const vite = await createViteServer({
       server: { middlewareMode: true, host: '0.0.0.0', port: 3000 },
       appType: 'spa',
     })
     app.use(vite.middlewares)
-  } else {
-    const distPath = path.join(process.cwd(), 'dist')
-    app.use(express.static(distPath))
+  } else if (serveStatic && fs.existsSync(indexHtmlPath)) {
+    const publicPath = path.join(process.cwd(), 'public')
+    const cachedIndexHtml = fs.readFileSync(indexHtmlPath, 'utf-8')
+    app.use(express.static(publicPath, { dotfiles: 'ignore', index: false }))
+    app.use('/assets/aistudio', express.static(path.join(publicPath, 'assets/aistudio'), { dotfiles: 'ignore' }))
+    app.use(express.static(distPath, { dotfiles: 'ignore', index: false }))
     app.use((req, res) => {
-      res.sendFile(path.join(distPath, 'index.html'))
+      const origin = resolveRequestOrigin(req)
+      const html = injectSeoIntoHtml(cachedIndexHtml, req.path, origin)
+      res.type('text/html; charset=utf-8').send(html)
+    })
+  } else {
+    app.get('/', (_req, res) => {
+      res.json({
+        service: 'sentinel-api',
+        status: 'ok',
+        provider: getConfiguredGeminiApiKey() ? 'gemini' : 'none',
+        model: getConfiguredGeminiModel(),
+        health: '/api/health',
+      })
+    })
+    app.use((_req, res) => {
+      res.status(404).json({ error: 'Not found. This service hosts the Sentinel API.' })
     })
   }
 

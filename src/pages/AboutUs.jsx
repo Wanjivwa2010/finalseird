@@ -23,8 +23,8 @@ const PRINCIPLES = [
   },
   {
     icon: Activity,
-    title: 'Restricted SEIRD outbreak modeling',
-    body: 'Deterministic Runge-Kutta 4 SEIRD differential equation solvers and geodesic spatial crowding calculators are reserved exclusively for Health Officials, NGOs, and Researchers.',
+    title: 'Adaptive predictive outbreak modeling',
+    body: 'Our adaptive and predictive epidemiological model and spatial crowding calculators help Health Officials, NGOs, and Researchers estimate hospital bed demand and plan district response.',
   },
 ]
 
@@ -42,12 +42,11 @@ export default function AboutUs() {
           <div className="absolute inset-0 bg-gradient-to-r from-neutral-950/90 via-neutral-950/70 to-neutral-950/40" />
         </div>
         <div className="relative max-w-4xl mx-auto px-4 sm:px-6 space-y-3">
-          <span className="status-badge status-badge--accent">About Sentinel</span>
-          <h1 className="font-display text-3xl sm:text-4xl font-bold tracking-tight text-white leading-tight">
+          <h1 className="font-display text-3xl sm:text-4xl font-normal tracking-tight text-white leading-tight [text-wrap:balance]">
             E-Health access for communities and outbreak intelligence for health teams.
           </h1>
-          <p className="text-neutral-300 text-sm sm:text-base leading-relaxed max-w-prose">
-            Sentinel pairs practical everyday personal health tools with restricted compartmental SEIRD epidemiology modeling for authorized public health personnel.
+          <p className="text-neutral-200 text-sm sm:text-base leading-relaxed max-w-prose">
+            Sentinel pairs practical everyday personal health tools with an adaptive and predictive epidemiological model for authorized public health personnel.
           </p>
         </div>
       </div>
@@ -80,7 +79,7 @@ export default function AboutUs() {
               <div key={p.title} className="p-6 flex items-start gap-4">
                 <p.icon className="w-4 h-4 text-[var(--accent)] shrink-0 mt-1" />
                 <div>
-                  <h3 className="font-display font-bold text-base text-[var(--text)] mb-1">
+                  <h3 className="font-display font-normal text-base text-[var(--text)] mb-1">
                     {p.title}
                   </h3>
                   <p className="text-sm text-[var(--text-muted)] leading-relaxed max-w-prose">{p.body}</p>
@@ -91,7 +90,7 @@ export default function AboutUs() {
         </RevealBlock>
 
         <RevealBlock className="health-card p-6 space-y-3">
-          <h2 className="font-display font-bold text-lg text-[var(--text)]">Author</h2>
+          <h2 className="font-display font-normal text-lg text-[var(--text)]">Author</h2>
           <p className="text-sm text-[var(--text-muted)] leading-relaxed max-w-prose">
             Sentinel is developed and maintained by <strong>Siwale Wanjivwa</strong>. Built originally
             as an applied mathematical epidemiology project, it has grown into an integrated E-Health
@@ -105,6 +104,9 @@ export default function AboutUs() {
             <Link to="/media" className="btn-secondary text-xs">
               <Camera className="w-4 h-4 text-[var(--accent)]" />
               <span>Media gallery &amp; IEC sources</span>
+            </Link>
+            <Link to="/pilot" className="btn-primary text-xs">
+              <span>Request NGO / Health Office Pilot</span>
             </Link>
           </div>
         </RevealBlock>

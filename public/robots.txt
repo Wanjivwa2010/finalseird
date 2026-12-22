@@ -1,18 +1,22 @@
 User-agent: *
 Allow: /
 Allow: /doctor
-Allow: /services
 Allow: /hospitals
+Allow: /bulletins
+Allow: /services
 Allow: /remedies
+Allow: /institutions
 Allow: /media
+Allow: /pilot
 Allow: /about
-Allow: /terms
+Allow: /subscribe
 Allow: /signup/staff
+Allow: /terms
 
 Disallow: /api/
 Disallow: /admin
 Disallow: /profile
-Disallow: /subscribe
+Disallow: /subscribe/
 Disallow: /redeem
 Disallow: /support
 Disallow: /institutional
@@ -20,5 +24,6 @@ Disallow: /predict
 Disallow: /simulate
 Disallow: /map
 Disallow: /history
+Disallow: /visit-card
 
 Sitemap: https://sentihealth.seird.workers.dev/sitemap.xml

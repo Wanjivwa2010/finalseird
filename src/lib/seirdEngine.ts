@@ -86,14 +86,29 @@ export interface SeirdSimulationResult {
 }
 
 export const A0_BASELINE_AREA_M2 = 2500
+export const REFERENCE_URBAN_DENSITY_PER_KM2 = 4000
 export const DAYS_PER_YEAR = 365
 
 /**
- * Calculates spatial density modifier DM = A0 / (A0 + Area).
+ * Calculates spatial density modifier DM.
+ * When population is provided, normalizes crowding by people per km² anchored
+ * to a Lusaka urban reference density so both campuses and large districts
+ * retain realistic transmission dynamics without collapsing to zero.
  */
-export function calculateDensityModifier(areaM2?: number, a0 = A0_BASELINE_AREA_M2): number {
+export function calculateDensityModifier(
+  areaM2?: number,
+  a0 = A0_BASELINE_AREA_M2,
+  population?: number
+): number {
   if (areaM2 == null || areaM2 <= 0) return 1.0
-  return a0 / (a0 + areaM2)
+  if (population != null && population > 0) {
+    const areaKm2 = areaM2 / 1_000_000
+    const densityPerKm2 = population / Math.max(areaKm2, 1e-6)
+    const crowdingRatio = densityPerKm2 / (densityPerKm2 + REFERENCE_URBAN_DENSITY_PER_KM2)
+    return 0.45 + crowdingRatio
+  }
+  const effectiveArea = areaM2 <= a0 * 4 ? areaM2 : a0 * (1 + Math.log10(areaM2 / a0))
+  return Math.max(0.25, a0 / (a0 + effectiveArea))
 }
 
 /**
@@ -268,7 +283,7 @@ export function simulateSeird(params: SeirdParameters): SeirdSimulationResult {
   } = params
 
   const S0 = Math.max(0, N - E0 - I0 - R0 - D0)
-  const densityMod = calculateDensityModifier(campusAreaM2)
+  const densityMod = calculateDensityModifier(campusAreaM2, A0_BASELINE_AREA_M2, N)
 
   const S_arr: number[] = new Array(days + 1).fill(0)
   const E_arr: number[] = new Array(days + 1).fill(0)

@@ -1,3 +1,5 @@
+import { GoogleGenAI } from '@google/genai'
+
 const ASSISTANT_ROLE_INSTRUCTIONS = {
   care_guide: `You are Sentinel Care Navigator, the warm, structured health and app assistant for Sentinel E-Health in Zambia.
 Help users understand preventive health topics and navigate Sentinel's E-Health tools:
@@ -112,75 +114,64 @@ async function readPayload(req) {
   }
 }
 
-function buildGeminiContents(messages) {
+const GEMINI_DEFAULT_MODEL = 'gemini-3.5-flash-lite'
+
+function buildInteractionInput(messages) {
   const cleaned = (Array.isArray(messages) ? messages : [])
+    .slice(-20)
     .map((m) => ({
       role: m.role === 'assistant' || m.role === 'model' ? 'model' : 'user',
-      text: String(m.content ?? m.text ?? '').trim(),
+      text: String(m.content ?? m.text ?? '').trim().slice(0, 4000),
     }))
     .filter((m) => m.text.length > 0)
 
   const firstUserIdx = cleaned.findIndex((m) => m.role === 'user')
   const trimmed = firstUserIdx === -1 ? [] : cleaned.slice(firstUserIdx)
+  if (trimmed.length === 0) return null
+  if (trimmed.length === 1) return trimmed[0].text
 
-  return trimmed.map((m) => ({
-    role: m.role,
-    parts: [{ text: m.text }],
-  }))
-}
-
-async function callGemini({ apiKey, modelType, contents, systemInstruction }) {
-  const primaryModel = modelType === 'fast' ? 'gemini-2.5-flash' : 'gemini-2.5-pro'
-  const candidateModels = [primaryModel, 'gemini-2.5-flash', 'gemini-2.0-flash']
-  const tried = new Set()
-
-  let lastStatus = 500
-  let lastError = 'Unable to reach Gemini API.'
-
-  for (const model of candidateModels) {
-    if (tried.has(model)) continue
-    tried.add(model)
-
-    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
-      model
-    )}:generateContent?key=${encodeURIComponent(apiKey)}`
-
-    const resp = await fetch(endpoint, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        systemInstruction: {
-          parts: [{ text: systemInstruction }],
-        },
-        contents,
-      }),
-    })
-
-    const data = await resp.json().catch(() => ({}))
-    if (resp.ok) {
-      const text =
-        data?.candidates?.[0]?.content?.parts
-          ?.map((p) => p?.text || '')
-          .join('')
-          .trim() || ''
-
-      if (text) {
-        return { ok: true, reply: text, model }
-      }
-      lastStatus = 502
-      lastError = 'Gemini returned an empty response.'
-      continue
-    }
-
-    lastStatus = resp.status
-    lastError = data?.error?.message || `Gemini API error (HTTP ${resp.status}).`
-
-    if (resp.status !== 404) {
-      break
+  const merged = []
+  for (const item of trimmed) {
+    const last = merged[merged.length - 1]
+    if (last && last.role === item.role) {
+      last.text += `\n\n${item.text}`
+    } else {
+      merged.push({ role: item.role, text: item.text })
     }
   }
 
-  return { ok: false, status: lastStatus, error: lastError }
+  return merged.map((turn) => ({
+    type: turn.role === 'model' ? 'model_output' : 'user_input',
+    content: [{ type: 'text', text: turn.text }],
+  }))
+}
+
+async function callGemini({ apiKey, model, input, systemInstruction }) {
+  const ai = new GoogleGenAI({
+    apiKey,
+    httpOptions: { headers: { 'User-Agent': 'aistudio-build' } },
+  })
+  try {
+    const interaction = await ai.interactions.create({
+      model,
+      input,
+      system_instruction: systemInstruction,
+      generation_config: { thinking_level: 'minimal' },
+      store: false,
+    })
+    const text = String(interaction.output_text ?? '').trim()
+    if (!text) {
+      return { ok: false, status: 502, error: 'Gemini returned an empty response.' }
+    }
+    return { ok: true, reply: text, model }
+  } catch (err) {
+    const status = Number(err?.status ?? err?.statusCode ?? 502)
+    return {
+      ok: false,
+      status: status >= 400 && status < 600 ? status : 502,
+      error: String(err?.message || 'Unable to reach Gemini API.').slice(0, 300),
+    }
+  }
 }
 
 export default async function handler(req, res) {
@@ -193,14 +184,17 @@ export default async function handler(req, res) {
   const apiKey = String(process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || '').trim()
 
   if (subpath === 'health') {
+    const model = String(process.env.GEMINI_MODEL || '').trim() || GEMINI_DEFAULT_MODEL
     return sendJson(res, 200, {
       status: 'ok',
       runtime: 'vercel-serverless',
       aiConfigured: Boolean(apiKey),
+      provider: apiKey ? 'gemini' : 'none',
       models: {
-        general: 'gemini-2.5-pro',
-        deep: 'gemini-2.5-pro',
-        fast: 'gemini-2.5-flash',
+        chat: model,
+        general: model,
+        deep: model,
+        fast: model,
       },
       timestamp: new Date().toISOString(),
     })
@@ -256,8 +250,8 @@ export default async function handler(req, res) {
     }
 
     const payload = await readPayload(req)
-    const contents = buildGeminiContents(payload.messages)
-    if (contents.length === 0) {
+    const input = buildInteractionInput(payload.messages)
+    if (!input) {
       return sendJson(res, 400, { error: 'Messages array with a user message is required.' })
     }
 
@@ -314,10 +308,11 @@ You specialize in SEIRD (Susceptible-Exposed-Infected-Recovered-Deceased) compar
       }
     }
 
+    const model = String(process.env.GEMINI_MODEL || '').trim() || GEMINI_DEFAULT_MODEL
     const result = await callGemini({
       apiKey,
-      modelType: payload.modelType || 'fast',
-      contents,
+      model,
+      input,
       systemInstruction,
     })
 
@@ -328,6 +323,7 @@ You specialize in SEIRD (Susceptible-Exposed-Infected-Recovered-Deceased) compar
     return sendJson(res, 200, {
       reply: result.reply,
       model: result.model,
+      provider: 'gemini',
       role: payload.role,
     })
   }

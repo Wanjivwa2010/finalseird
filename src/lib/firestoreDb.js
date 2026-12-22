@@ -15,6 +15,13 @@ import {
   handleFirestoreError,
 } from './firebase'
 import { assertNoScriptInjection, sanitizePlainText } from './security.js'
+import {
+  buildBulletinDocument,
+  buildBulletinUpdateFields,
+  cacheBulletinsLocally,
+  getCachedBulletinsLocally,
+  sortBulletins,
+} from './bulletins.js'
 
 // SIMULATION RUNS (Health Officials, NGOs, Researchers & Admins only)
 export async function saveSimulationRun(userId, runData) {
@@ -361,10 +368,31 @@ export async function updateSupportThreadStatus(threadId, status) {
 
 // MOCK PAYMENTS & BILLING
 export async function createMockPayment(paymentData) {
+  assertNoScriptInjection(paymentData)
+  const resolvedUserId = paymentData.userId || paymentData.user_id || ''
+  if (!resolvedUserId) {
+    throw new Error('You must be signed in to submit a payment record.')
+  }
+  const amountText = paymentData.amount
+    ? String(paymentData.amount)
+    : paymentData.amount_zmw
+    ? `ZMW ${Number(paymentData.amount_zmw)}`
+    : 'ZMW 0'
+  const allowedStatus = paymentData.status === 'completed' ? 'completed' : 'pending'
   try {
     const paymentsRef = collection(db, 'mock_payments')
     const newPay = {
-      ...paymentData,
+      userId: sanitizePlainText(resolvedUserId, 128),
+      userEmail: sanitizePlainText(paymentData.userEmail || paymentData.user_email || '', 160),
+      plan: sanitizePlainText(paymentData.plan || 'annual_license', 80),
+      amount: sanitizePlainText(amountText, 40),
+      provider: sanitizePlainText(paymentData.provider || paymentData.network || 'mobile_money', 80),
+      phone: sanitizePlainText(paymentData.phone || paymentData.phone_number || '', 40),
+      reference: sanitizePlainText(
+        paymentData.reference || `MOM-${Date.now().toString(36).toUpperCase()}`,
+        100
+      ),
+      status: allowedStatus,
       created_at: new Date().toISOString(),
     }
     const ref = await addDoc(paymentsRef, newPay)
@@ -613,3 +641,169 @@ export async function deleteUserAccountFirestoreData(userId) {
     handleFirestoreError(err, OperationType.DELETE, `profiles/${userId}`)
   }
 }
+
+// NGO & HEALTH-OFFICE PILOT REQUESTS (Public or authenticated submit -> Admin review queue)
+const ALLOWED_ORG_TYPES = [
+  'ngo',
+  'district_health_office',
+  'ministry_of_health',
+  'hospital_group',
+  'research_institution',
+  'other',
+]
+
+export async function submitPilotRequest(payload, userId = null) {
+  assertNoScriptInjection(payload)
+  const orgName = sanitizePlainText(payload.organization_name || '', 180)
+  const contactName = sanitizePlainText(payload.contact_name || '', 140)
+  const workEmail = sanitizePlainText(payload.work_email || '', 160)
+  if (!orgName || !contactName || !workEmail || !workEmail.includes('@')) {
+    throw new Error('Please provide your organization name, contact name, and a valid work email.')
+  }
+  const orgType = ALLOWED_ORG_TYPES.includes(payload.organization_type)
+    ? payload.organization_type
+    : 'ngo'
+  const focusAreas = Array.isArray(payload.focus_areas)
+    ? payload.focus_areas.slice(0, 10).map((f) => sanitizePlainText(f, 80)).filter(Boolean)
+    : []
+
+  const cleanDoc = {
+    requester_uid: userId || null,
+    organization_name: orgName,
+    organization_type: orgType,
+    contact_name: contactName,
+    work_email: workEmail,
+    phone: sanitizePlainText(payload.phone || '', 60),
+    province: sanitizePlainText(payload.province || '', 80),
+    district: sanitizePlainText(payload.district || '', 100),
+    focus_areas: focusAreas,
+    timeline: sanitizePlainText(payload.timeline || '', 80),
+    message: sanitizePlainText(payload.message || '', 1000),
+    status: 'pending',
+    reviewed_by: null,
+    reviewed_at: null,
+    created_at: new Date().toISOString(),
+  }
+
+  try {
+    const docRef = await addDoc(collection(db, 'pilot_requests'), cleanDoc)
+    return { id: docRef.id, ...cleanDoc }
+  } catch (err) {
+    handleFirestoreError(err, OperationType.CREATE, 'pilot_requests')
+  }
+}
+
+export async function getAllPilotRequests() {
+  try {
+    const snap = await getDocs(query(collection(db, 'pilot_requests'), limit(200)))
+    return snap.docs
+      .map((d) => ({ id: d.id, ...d.data() }))
+      .sort((a, b) => new Date(b.created_at || 0) - new Date(a.created_at || 0))
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, 'pilot_requests')
+  }
+}
+
+export async function updatePilotRequestStatus(requestId, adminUid, status, reviewNote = '') {
+  if (!['pending', 'contacted', 'approved', 'archived'].includes(status)) {
+    throw new Error('Invalid pilot request status.')
+  }
+  try {
+    await updateDoc(doc(db, 'pilot_requests', requestId), {
+      status,
+      reviewed_by: adminUid,
+      reviewed_at: new Date().toISOString(),
+      review_note: sanitizePlainText(reviewNote || '', 400),
+    })
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, `pilot_requests/${requestId}`)
+  }
+}
+
+// INSTITUTIONAL OUTBREAK ANNOUNCEMENTS & PUBLIC HEALTH ARTICLES
+export async function publishHealthBulletin(user, profile, payload) {
+  if (!user?.uid) {
+    throw new Error('Sign in with a verified health institution account to publish.')
+  }
+  const authorRole = profile?.is_admin ? 'admin' : profile?.role || 'health_official'
+  const newBulletin = buildBulletinDocument(payload, {
+    uid: user.uid,
+    name: profile?.username || user.displayName || user.email?.split('@')[0] || 'Institution',
+    organization: profile?.organization || '',
+    role: authorRole,
+  })
+  try {
+    const docRef = await addDoc(collection(db, 'health_bulletins'), newBulletin)
+    const saved = { id: docRef.id, ...newBulletin }
+    if (saved.status === 'published') {
+      const cached = getCachedBulletinsLocally()
+      cacheBulletinsLocally([saved, ...cached.filter((item) => item.id !== saved.id)])
+    }
+    return saved
+  } catch (err) {
+    handleFirestoreError(err, OperationType.CREATE, 'health_bulletins')
+  }
+}
+
+function withNetworkTimeout(promise, ms = 3500) {
+  let timer = null
+  const timeoutPromise = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error('Network timeout')), ms)
+  })
+  return Promise.race([promise, timeoutPromise]).finally(() => clearTimeout(timer))
+}
+
+export async function getPublishedHealthBulletins(limitCount = 50) {
+  const cached = getCachedBulletinsLocally()
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    return cached
+  }
+  try {
+    const q = query(
+      collection(db, 'health_bulletins'),
+      where('status', '==', 'published'),
+      limit(limitCount)
+    )
+    const snap = await withNetworkTimeout(getDocs(q), 3500)
+    const list = sortBulletins(snap.docs.map((d) => ({ id: d.id, ...d.data() })))
+    cacheBulletinsLocally(list)
+    return list
+  } catch (err) {
+    if (cached.length > 0) return cached
+    console.warn('Health bulletins fetch note:', err?.message)
+    return []
+  }
+}
+
+export async function getInstitutionalHealthBulletins(limitCount = 100) {
+  try {
+    const snap = await withNetworkTimeout(
+      getDocs(query(collection(db, 'health_bulletins'), limit(limitCount))),
+      4500
+    )
+    return sortBulletins(snap.docs.map((d) => ({ id: d.id, ...d.data() })))
+  } catch (err) {
+    handleFirestoreError(err, OperationType.LIST, 'health_bulletins')
+  }
+}
+
+export async function updateHealthBulletin(bulletinId, updates) {
+  const cleanUpdates = buildBulletinUpdateFields(updates)
+  try {
+    await updateDoc(doc(db, 'health_bulletins', bulletinId), cleanUpdates)
+    return cleanUpdates
+  } catch (err) {
+    handleFirestoreError(err, OperationType.UPDATE, `health_bulletins/${bulletinId}`)
+  }
+}
+
+export async function deleteHealthBulletin(bulletinId) {
+  try {
+    await deleteDoc(doc(db, 'health_bulletins', bulletinId))
+    const remaining = getCachedBulletinsLocally().filter((item) => item.id !== bulletinId)
+    cacheBulletinsLocally(remaining)
+  } catch (err) {
+    handleFirestoreError(err, OperationType.DELETE, `health_bulletins/${bulletinId}`)
+  }
+}
+

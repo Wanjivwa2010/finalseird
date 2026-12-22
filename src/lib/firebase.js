@@ -12,10 +12,13 @@ import {
   EmailAuthProvider,
   reauthenticateWithCredential,
   reauthenticateWithPopup,
+  sendEmailVerification,
 } from 'firebase/auth'
 import {
   getFirestore,
   initializeFirestore,
+  persistentLocalCache,
+  persistentMultipleTabManager,
   doc,
   getDoc,
   getDocFromServer,
@@ -52,12 +55,25 @@ function createFirestoreInstance() {
     return initializeFirestore(
       app,
       {
-        experimentalForceLongPolling: true,
+        experimentalAutoDetectLongPolling: true,
+        localCache: persistentLocalCache({
+          tabManager: persistentMultipleTabManager(),
+        }),
       },
       databaseId
     )
   } catch {
-    return getFirestore(app, databaseId)
+    try {
+      return initializeFirestore(
+        app,
+        {
+          experimentalAutoDetectLongPolling: true,
+        },
+        databaseId
+      )
+    } catch {
+      return getFirestore(app, databaseId)
+    }
   }
 }
 
@@ -92,11 +108,18 @@ export function handleFirestoreError(error, operationType, path) {
 }
 
 async function testConnection() {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    return
+  }
   try {
     await getDocFromServer(doc(db, 'test', 'connection'))
   } catch (error) {
-    if (error instanceof Error && error.message.includes('the client is offline')) {
-      console.error('Please check your Firebase configuration — Firestore appears offline.')
+    const code = error && typeof error === 'object' ? error.code : ''
+    const msg = error instanceof Error ? error.message : String(error)
+    if (msg.includes('the client is offline') || code === 'unavailable') {
+      console.warn(
+        'Firestore is temporarily unreachable; running with local offline fallback until connectivity resumes.'
+      )
     }
   }
 }
@@ -113,6 +136,7 @@ export {
   EmailAuthProvider,
   reauthenticateWithCredential,
   reauthenticateWithPopup,
+  sendEmailVerification,
   doc,
   getDoc,
   setDoc,

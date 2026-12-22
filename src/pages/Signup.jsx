@@ -15,17 +15,17 @@ const ROLE_OPTIONS = [
   {
     id: 'health_official',
     title: 'Health official',
-    desc: 'Full E-Health plus SEIRD predictive outbreak modeling & spatial density tools.',
+    desc: 'Full E-Health plus adaptive predictive outbreak modeling & spatial density tools.',
   },
   {
     id: 'ngo',
     title: 'NGO / Relief team',
-    desc: 'Full E-Health plus SEIRD outbreak projections for community field planning.',
+    desc: 'Full E-Health plus adaptive outbreak forecasts for community field planning.',
   },
   {
     id: 'researcher',
     title: 'Researcher / Epidemiologist',
-    desc: 'Full E-Health plus SEIRD simulation engine, RK4 solvers, and historical run logs.',
+    desc: 'Full E-Health plus the adaptive outbreak simulation engine, solvers, and historical run logs.',
   },
   {
     id: 'clinical_staff',
@@ -106,7 +106,9 @@ export default function Signup() {
       }
     }
     setLoading(false)
-    routeAfterAuth(createdProfile)
+    if (createdUser?.emailVerified) {
+      routeAfterAuth(createdProfile)
+    }
   }
 
   const handleGoogleSignIn = async () => {
@@ -143,8 +145,8 @@ export default function Signup() {
                 key={opt.id}
                 className={`p-2.5 rounded-md border text-xs cursor-pointer transition-colors block ${
                   role === opt.id
-                    ? 'border-emerald-700 bg-emerald-50/60'
-                    : 'border-neutral-200 bg-white hover:border-neutral-300'
+                    ? 'border-[#C9A227] bg-[var(--accent-soft)]'
+                    : 'border-[var(--border)] bg-[var(--surface)] hover:border-[var(--border-strong)]'
                 }`}
               >
                 <div className="flex items-center gap-2">
@@ -154,18 +156,18 @@ export default function Signup() {
                     value={opt.id}
                     checked={role === opt.id}
                     onChange={() => setRole(opt.id)}
-                    className="accent-emerald-700"
+                    className="accent-[#C9A227]"
                   />
-                  <span className="font-semibold text-neutral-950">{opt.title}</span>
+                  <span className="font-semibold text-[var(--text)]">{opt.title}</span>
                 </div>
-                <p className="text-neutral-600 mt-1 pl-5">{opt.desc}</p>
+                <p className="text-[var(--text-muted)] mt-1 pl-5">{opt.desc}</p>
               </label>
             ))}
           </div>
         </div>
 
         {needsOrgDetails && (
-          <div className="space-y-3 p-3 bg-neutral-50 border border-neutral-200 rounded-md">
+          <div className="space-y-3 p-3 bg-[var(--surface-muted)] border border-[var(--border)] rounded-md">
             <div>
               <label className="field-label" htmlFor="org-name">
                 Organization / Institution
@@ -192,14 +194,14 @@ export default function Signup() {
                 onChange={(e) => setCredentialId(e.target.value)}
                 placeholder="e.g. MOH-2025-884"
               />
-              <p className="text-[11px] text-neutral-500 mt-1">
+              <p className="text-[11px] text-[var(--text-subtle)] mt-1">
                 New institutional accounts start with E-Health access only. Access to Sentinel Predict and facility staff verification require administrator review and approval.
               </p>
             </div>
             {role === 'clinical_staff' && (
-              <div className="p-2.5 rounded bg-amber-50 border border-amber-200 text-xs text-amber-900 flex items-center justify-between gap-2">
+              <div className="p-2.5 rounded bg-[var(--warning-soft)] border border-[rgba(var(--warning-rgb),0.28)] text-xs text-[var(--warning)] flex items-center justify-between gap-2">
                 <span>Want to submit full medical council license and hospital credentials?</span>
-                <Link to="/signup/staff" className="font-semibold text-emerald-800 hover:underline shrink-0">
+                <Link to="/signup/staff" className="font-semibold text-[var(--accent-hover)] dark:text-[#34D399] hover:underline shrink-0">
                   Open Staff Form →
                 </Link>
               </div>
@@ -237,8 +239,8 @@ export default function Signup() {
             </button>
 
             <div className="relative flex items-center justify-center my-3">
-              <div className="border-t border-neutral-200 w-full" />
-              <span className="bg-white px-3 text-xs font-mono text-neutral-500 absolute">
+              <div className="border-t border-[var(--border)] w-full" />
+              <span className="bg-[var(--surface)] px-3 text-xs font-mono text-[var(--text-subtle)] absolute">
                 or with email
               </span>
             </div>
@@ -291,16 +293,16 @@ export default function Signup() {
             <PasswordStrengthMeter password={password} email={email} />
           </div>
           {error && (
-            <p className="text-xs text-red-700 bg-red-50 p-2.5 rounded-md border border-red-200" role="alert">
+            <p className="text-xs text-[var(--danger)] bg-[var(--danger-soft)] p-2.5 rounded-md border border-[rgba(var(--danger-rgb),0.28)]" role="alert">
               {error}
             </p>
           )}
           <button type="submit" disabled={loading} className="btn-primary w-full">
             {loading ? 'Creating account…' : 'Create account'}
           </button>
-          <p className="text-[11px] text-neutral-500 text-center">
+          <p className="text-[11px] text-[var(--text-subtle)] text-center">
             By creating an account, you agree to the{' '}
-            <Link to="/terms" className="text-emerald-700 font-medium hover:underline">
+            <Link to="/terms" className="text-[var(--accent-text)] font-medium hover:underline">
               Sentinel Terms of Service
             </Link>
             .
@@ -308,9 +310,9 @@ export default function Signup() {
         </form>
       </div>
 
-      <p className="text-sm text-neutral-600 mt-5 text-center">
+      <p className="text-sm text-[var(--text-muted)] mt-5 text-center">
         Already registered?{' '}
-        <Link to="/login" className="text-emerald-700 font-medium hover:underline">
+        <Link to="/login" className="text-[var(--accent-text)] font-medium hover:underline">
           Log in
         </Link>
       </p>

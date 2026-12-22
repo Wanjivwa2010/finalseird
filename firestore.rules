@@ -31,7 +31,71 @@ service cloud.firestore {
     }
 
     function hasPredictiveAccess() {
-      return isAdmin();
+      return isAdmin() || (
+        isAuthenticated() &&
+        exists(/databases/$(database)/documents/profiles/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/profiles/$(request.auth.uid)).data.role in ['health_official', 'ngo', 'researcher'] &&
+        get(/databases/$(database)/documents/profiles/$(request.auth.uid)).data.get('institutional_verified', false) == true
+      );
+    }
+
+    function canPublishHealthBulletin() {
+      return isAdmin() || hasPredictiveAccess() || isVerifiedStaff();
+    }
+
+    function isValidHealthBulletin(data) {
+      return data.keys().hasAll([
+        'post_type',
+        'title',
+        'summary',
+        'body',
+        'category',
+        'severity',
+        'province',
+        'district',
+        'action_guidance',
+        'organization_name',
+        'author_uid',
+        'author_name',
+        'author_role',
+        'status',
+        'created_at',
+        'updated_at'
+      ]) &&
+      data.keys().hasOnly([
+        'post_type',
+        'title',
+        'summary',
+        'body',
+        'category',
+        'severity',
+        'province',
+        'district',
+        'action_guidance',
+        'organization_name',
+        'author_uid',
+        'author_name',
+        'author_role',
+        'status',
+        'created_at',
+        'updated_at'
+      ]) &&
+      data.post_type in ['outbreak_announcement', 'health_article'] &&
+      data.title is string && data.title.size() >= 3 && data.title.size() <= 180 &&
+      data.summary is string && data.summary.size() >= 3 && data.summary.size() <= 360 &&
+      data.body is string && data.body.size() >= 10 && data.body.size() <= 6000 &&
+      data.category is string && data.category.size() >= 1 && data.category.size() <= 80 &&
+      data.severity in ['info', 'advisory', 'watch', 'urgent', 'emergency'] &&
+      data.province is string && data.province.size() <= 80 &&
+      data.district is string && data.district.size() <= 100 &&
+      data.action_guidance is string && data.action_guidance.size() <= 600 &&
+      data.organization_name is string && data.organization_name.size() >= 1 && data.organization_name.size() <= 160 &&
+      data.author_uid is string && data.author_uid.size() >= 1 && data.author_uid.size() <= 128 &&
+      data.author_name is string && data.author_name.size() >= 1 && data.author_name.size() <= 120 &&
+      data.author_role in ['individual', 'health_official', 'ngo', 'researcher', 'clinical_staff', 'admin'] &&
+      data.status in ['published', 'archived'] &&
+      data.created_at is string && data.created_at.size() >= 10 && data.created_at.size() <= 40 &&
+      data.updated_at is string && data.updated_at.size() >= 10 && data.updated_at.size() <= 40;
     }
 
     function isValidFacilityVerificationCreate(data) {
@@ -144,6 +208,58 @@ service cloud.firestore {
       data.created_at is string && data.created_at.size() <= 40;
     }
 
+    function isValidPilotRequestCreate(data) {
+      return data.keys().hasAll([
+        'requester_uid',
+        'organization_name',
+        'organization_type',
+        'contact_name',
+        'work_email',
+        'phone',
+        'province',
+        'district',
+        'focus_areas',
+        'timeline',
+        'message',
+        'status',
+        'reviewed_by',
+        'reviewed_at',
+        'created_at'
+      ]) &&
+      data.keys().hasOnly([
+        'requester_uid',
+        'organization_name',
+        'organization_type',
+        'contact_name',
+        'work_email',
+        'phone',
+        'province',
+        'district',
+        'focus_areas',
+        'timeline',
+        'message',
+        'status',
+        'reviewed_by',
+        'reviewed_at',
+        'created_at'
+      ]) &&
+      (data.requester_uid == null || (isAuthenticated() && data.requester_uid == request.auth.uid)) &&
+      data.organization_name is string && data.organization_name.size() >= 1 && data.organization_name.size() <= 180 &&
+      data.organization_type in ['ngo', 'district_health_office', 'ministry_of_health', 'hospital_group', 'research_institution', 'other'] &&
+      data.contact_name is string && data.contact_name.size() >= 1 && data.contact_name.size() <= 140 &&
+      data.work_email is string && data.work_email.size() >= 3 && data.work_email.size() <= 160 &&
+      data.phone is string && data.phone.size() <= 60 &&
+      data.province is string && data.province.size() <= 80 &&
+      data.district is string && data.district.size() <= 100 &&
+      data.focus_areas is list && data.focus_areas.size() <= 10 &&
+      data.timeline is string && data.timeline.size() <= 80 &&
+      data.message is string && data.message.size() <= 1000 &&
+      data.status == 'pending' &&
+      data.reviewed_by == null &&
+      data.reviewed_at == null &&
+      data.created_at is string && data.created_at.size() <= 40;
+    }
+
     // Default deny safety net
     match /{document=**} {
       allow read, write: if false;
@@ -245,8 +361,16 @@ service cloud.firestore {
       allow read: if isAdmin() || (isAuthenticated() && resource.data.user_id == request.auth.uid);
       allow create: if isAuthenticated()
         && request.resource.data.user_id == request.auth.uid
-        && request.resource.data.record_type in ['vitals', 'triage', 'medication', 'wellness'];
-      allow update, delete: if isAdmin() || (isAuthenticated() && resource.data.user_id == request.auth.uid);
+        && request.resource.data.record_type in ['vitals', 'triage', 'medication', 'wellness']
+        && request.resource.data.title is string && request.resource.data.title.size() >= 1 && request.resource.data.title.size() <= 200
+        && (!('summary' in request.resource.data) || (request.resource.data.summary is string && request.resource.data.summary.size() <= 600));
+      allow update: if isAdmin() || (
+        isAuthenticated()
+        && resource.data.user_id == request.auth.uid
+        && request.resource.data.user_id == resource.data.user_id
+        && request.resource.data.record_type in ['vitals', 'triage', 'medication', 'wellness']
+      );
+      allow delete: if isAdmin() || (isAuthenticated() && resource.data.user_id == request.auth.uid);
     }
 
     // Product Keys
@@ -258,13 +382,18 @@ service cloud.firestore {
         && resource.data.is_used == false
         && request.resource.data.is_used == true
         && request.resource.data.used_by == request.auth.uid
+        && request.resource.data.code == resource.data.code
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['is_used', 'used_by', 'used_at'])
       );
     }
 
     // Payment Records
     match /mock_payments/{paymentId} {
       allow read: if isAdmin() || (isAuthenticated() && resource.data.userId == request.auth.uid);
-      allow create: if isAuthenticated() && request.resource.data.userId == request.auth.uid;
+      allow create: if isAuthenticated()
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.status in ['pending', 'completed']
+        && (!('reference' in request.resource.data) || (request.resource.data.reference is string && request.resource.data.reference.size() <= 100));
       allow update, delete: if isAdmin();
     }
 
@@ -287,12 +416,72 @@ service cloud.firestore {
       allow delete: if isAdmin() || (isAuthenticated() && resource.data.sender == request.auth.uid);
     }
 
+    // NGO & Health-Office Pilot Requests (Public or authenticated submit; strictly Admin read/manage)
+    match /pilot_requests/{requestId} {
+      allow get: if isValidId(requestId) && (
+        isAdmin() ||
+        (isAuthenticated() && resource.data.requester_uid != null && resource.data.requester_uid == request.auth.uid)
+      );
+      allow list: if isAdmin() || (
+        isAuthenticated() && resource.data.requester_uid != null && resource.data.requester_uid == request.auth.uid
+      );
+      allow create: if isValidId(requestId)
+        && isValidPilotRequestCreate(request.resource.data);
+      allow update: if isValidId(requestId)
+        && isAdmin()
+        && request.resource.data.status in ['pending', 'contacted', 'approved', 'archived']
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'reviewed_by', 'reviewed_at', 'review_note'])
+        && (!('review_note' in request.resource.data) || (request.resource.data.review_note is string && request.resource.data.review_note.size() <= 400));
+      allow delete: if isValidId(requestId) && isAdmin();
+    }
+
     // AI Conversations
     match /ai_conversations/{convId} {
       allow read, write: if isAuthenticated() && (
         resource == null ||
         resource.data.userId == request.auth.uid ||
         request.resource.data.userId == request.auth.uid
+      );
+    }
+
+    // Institutional Outbreak Announcements & Public Health Articles
+    match /health_bulletins/{bulletinId} {
+      allow get: if isValidId(bulletinId) && (
+        resource.data.status == 'published' ||
+        canPublishHealthBulletin()
+      );
+      allow list: if (
+        resource.data.status == 'published' ||
+        canPublishHealthBulletin()
+      );
+      allow create: if isValidId(bulletinId)
+        && isAuthenticated()
+        && canPublishHealthBulletin()
+        && isValidHealthBulletin(request.resource.data)
+        && request.resource.data.author_uid == request.auth.uid;
+      allow update: if isValidId(bulletinId)
+        && isAuthenticated()
+        && isValidHealthBulletin(request.resource.data)
+        && (isAdmin() || (canPublishHealthBulletin() && resource.data.author_uid == request.auth.uid))
+        && request.resource.data.author_uid == resource.data.author_uid
+        && request.resource.data.created_at == resource.data.created_at
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'post_type',
+          'title',
+          'summary',
+          'body',
+          'category',
+          'severity',
+          'province',
+          'district',
+          'action_guidance',
+          'organization_name',
+          'status',
+          'updated_at'
+        ]);
+      allow delete: if isValidId(bulletinId) && (
+        isAdmin() ||
+        (canPublishHealthBulletin() && resource.data.author_uid == request.auth.uid)
       );
     }
   }

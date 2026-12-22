@@ -31,7 +31,7 @@ L.Icon.Default.mergeOptions({
   shadowUrl: 'https://unpkg.com/leaflet@1.9.4/dist/images/marker-shadow.png',
 })
 
-function createNumberedPinIcon(number: number, color: string = '#047857'): L.DivIcon {
+function createNumberedPinIcon(number: number, color: string = '#C9A227'): L.DivIcon {
   return L.divIcon({
     className: 'custom-pin-marker',
     html: `
@@ -125,7 +125,7 @@ export function SpatialAreaMap({
   const [isSearching, setIsSearching] = useState(false)
   const [searchError, setSearchError] = useState<string | null>(null)
 
-  const [mapTheme, setMapTheme] = useState<MapTheme>('dark')
+  const [mapTheme, setMapTheme] = useState<MapTheme>('street')
 
   const [mapCenter, setMapCenter] = useState<[number, number]>([-15.3929, 28.3289])
   const [mapZoom] = useState<number>(14)
@@ -275,8 +275,8 @@ export function SpatialAreaMap({
 
     if (pinnedPolygonLayerRef.current) {
       pinnedPolygonLayerRef.current.setStyle({
-        color: '#059669',
-        fillColor: '#10b981',
+        color: '#C9A227',
+        fillColor: '#C9A227',
       })
     }
   }, [mapTheme])
@@ -303,7 +303,7 @@ export function SpatialAreaMap({
 
     pins.forEach((pin, index) => {
       const pinNumber = index + 1
-      const iconColor = '#047857'
+      const iconColor = '#C9A227'
       const marker = L.marker([pin.lat, pin.lng], {
         icon: createNumberedPinIcon(pinNumber, iconColor),
         draggable: true,
@@ -342,16 +342,16 @@ export function SpatialAreaMap({
     if (pins.length >= 3) {
       const latLngs = pins.map((p) => [p.lat, p.lng] as [number, number])
       const polygon = L.polygon(latLngs, {
-        color: '#059669',
-        fillColor: '#10b981',
-        fillOpacity: mapTheme === 'dark' ? 0.3 : 0.22,
+        color: '#C9A227',
+        fillColor: '#C9A227',
+        fillOpacity: mapTheme === 'dark' ? 0.28 : 0.18,
         weight: 2.5,
       }).addTo(map)
       pinnedPolygonLayerRef.current = polygon
     } else if (pins.length === 2) {
       const latLngs = pins.map((p) => [p.lat, p.lng] as [number, number])
       const polyline = L.polyline(latLngs, {
-        color: '#d97706',
+        color: '#1F3D2B',
         weight: 3,
         dashArray: '6, 6',
       }).addTo(map)
@@ -360,9 +360,9 @@ export function SpatialAreaMap({
       const p = pins[0]
       const circle = L.circle([p.lat, p.lng], {
         radius: singlePinRadiusMeters,
-        color: '#059669',
-        fillColor: '#10b981',
-        fillOpacity: 0.2,
+        color: '#C9A227',
+        fillColor: '#C9A227',
+        fillOpacity: 0.18,
         weight: 2,
       }).addTo(map)
       singlePinCircleLayerRef.current = circle
@@ -486,10 +486,10 @@ export function SpatialAreaMap({
   }
 
   return (
-    <div className="bg-white rounded-lg border border-neutral-200 overflow-hidden flex flex-col w-full">
+    <div className="bg-[var(--surface)] rounded-lg border border-[var(--border)] overflow-hidden flex flex-col w-full">
       <div className="p-4 sm:p-5 border-b border-neutral-800 bg-neutral-950 text-neutral-50 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div className="space-y-1">
-          <h3 className="font-display font-bold text-base sm:text-lg text-neutral-50">
+          <h3 className="font-display font-normal text-base sm:text-lg text-neutral-50">
             Geodesic boundary & area measurement
           </h3>
           <p className="text-xs sm:text-sm text-neutral-400 max-w-prose">
@@ -504,7 +504,7 @@ export function SpatialAreaMap({
             onClick={() => setMapTheme('street')}
             className={`px-3 py-1.5 rounded text-xs font-medium transition-colors flex items-center gap-1.5 ${
               mapTheme === 'street'
-                ? 'bg-emerald-700 text-white font-semibold'
+                ? 'bg-[#C9A227] text-white font-semibold'
                 : 'text-neutral-300 hover:text-neutral-50 hover:bg-neutral-800'
             }`}
           >
@@ -517,7 +517,7 @@ export function SpatialAreaMap({
             onClick={() => setMapTheme('satellite')}
             className={`px-3 py-1.5 rounded text-xs font-medium transition-colors flex items-center gap-1.5 ${
               mapTheme === 'satellite'
-                ? 'bg-emerald-700 text-white font-semibold'
+                ? 'bg-[#C9A227] text-white font-semibold'
                 : 'text-neutral-300 hover:text-neutral-50 hover:bg-neutral-800'
             }`}
           >
@@ -530,7 +530,7 @@ export function SpatialAreaMap({
             onClick={() => setMapTheme('dark')}
             className={`px-3 py-1.5 rounded text-xs font-medium transition-colors flex items-center gap-1.5 ${
               mapTheme === 'dark'
-                ? 'bg-emerald-700 text-white font-semibold'
+                ? 'bg-[#C9A227] text-white font-semibold'
                 : 'text-neutral-300 hover:text-neutral-50 hover:bg-neutral-800'
             }`}
           >
@@ -540,7 +540,7 @@ export function SpatialAreaMap({
         </div>
       </div>
 
-      <div className="p-3 sm:p-4 bg-neutral-50 border-b border-neutral-200 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
+      <div className="p-3 sm:p-4 bg-[var(--surface-muted)] border-b border-[var(--border)] flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
         <form
           onSubmit={(e) => {
             e.preventDefault()
@@ -581,7 +581,7 @@ export function SpatialAreaMap({
             className="btn-secondary text-xs"
             title="Place a pin at the center of the current map view"
           >
-            <Plus className="w-4 h-4 text-emerald-700" />
+            <Plus className="w-4 h-4 text-[var(--accent-text)]" />
             <span>Add pin at center</span>
           </button>
 
@@ -601,7 +601,7 @@ export function SpatialAreaMap({
             <button
               type="button"
               onClick={handleClearAllPins}
-              className="btn-secondary text-xs text-red-700 hover:bg-red-50 border-red-200 tabular-nums"
+              className="btn-secondary text-xs text-[var(--danger)] hover:bg-[var(--danger-soft)] border-[rgba(var(--danger-rgb),0.28)] tabular-nums"
               title="Clear all pins"
             >
               <Trash2 className="w-4 h-4" />
@@ -611,14 +611,14 @@ export function SpatialAreaMap({
         </div>
       </div>
 
-      <div className="px-3 sm:px-4 py-2 bg-white border-b border-neutral-200 flex items-center gap-2 overflow-x-auto text-xs">
-        <span className="font-mono text-neutral-500 text-xs shrink-0">Jump to:</span>
+      <div className="px-3 sm:px-4 py-2 bg-[var(--surface)] border-b border-[var(--border)] flex items-center gap-2 overflow-x-auto text-xs">
+        <span className="font-mono text-[var(--text-subtle)] text-xs shrink-0">Jump to:</span>
         {PRESET_PLACES.map((p, idx) => (
           <button
             key={idx}
             type="button"
             onClick={() => handlePresetSelect(p)}
-            className="px-2.5 py-1 rounded-md bg-neutral-100 hover:bg-neutral-200 text-neutral-800 whitespace-nowrap transition-colors text-xs shrink-0"
+            className="px-2.5 py-1 rounded-md bg-[var(--surface-muted)] hover:bg-[var(--border)] text-[var(--text)] whitespace-nowrap transition-colors text-xs shrink-0"
           >
             {p.name}
           </button>
@@ -626,7 +626,7 @@ export function SpatialAreaMap({
       </div>
 
       {searchError && (
-        <div className="p-3 mx-4 mt-3 rounded-md bg-red-50 border border-red-200 text-xs text-red-700 flex items-center gap-2" role="alert">
+        <div className="p-3 mx-4 mt-3 rounded-md bg-[var(--danger-soft)] border border-[rgba(var(--danger-rgb),0.28)] text-xs text-[var(--danger)] flex items-center gap-2" role="alert">
           <Info className="w-4 h-4 shrink-0" />
           <span>{searchError}</span>
         </div>
@@ -658,10 +658,10 @@ export function SpatialAreaMap({
           </div>
         </div>
 
-        <div className="lg:col-span-5 xl:col-span-4 p-4 sm:p-5 bg-white border-t lg:border-t-0 lg:border-l border-neutral-200 flex flex-col justify-between space-y-4 lg:max-h-[560px] overflow-y-auto">
+        <div className="lg:col-span-5 xl:col-span-4 p-4 sm:p-5 bg-[var(--surface)] border-t lg:border-t-0 lg:border-l border-[var(--border)] flex flex-col justify-between space-y-4 lg:max-h-[560px] overflow-y-auto">
           <div className="space-y-4">
             <div className="flex items-center justify-between">
-              <h4 className="font-display font-bold text-base text-neutral-950">
+              <h4 className="font-display font-normal text-base text-[var(--text)]">
                 {pins.length >= 3
                   ? 'Enclosed area'
                   : pins.length === 2
@@ -670,44 +670,44 @@ export function SpatialAreaMap({
                   ? 'Containment radius'
                   : 'Area measurement'}
               </h4>
-              <span className="text-xs font-mono tabular-nums px-2 py-0.5 rounded bg-neutral-100 text-neutral-700 border border-neutral-200">
+              <span className="text-xs font-mono tabular-nums px-2 py-0.5 rounded bg-[var(--surface-muted)] text-[var(--text-muted)] border border-[var(--border)]">
                 {pins.length === 0 ? '0 pins' : `${pins.length} pin${pins.length === 1 ? '' : 's'}`}
               </span>
             </div>
 
-            <div className="grid grid-cols-2 border border-neutral-200 rounded-lg divide-x divide-y divide-neutral-200">
+            <div className="grid grid-cols-2 border border-[var(--border)] rounded-lg divide-x divide-y divide-[var(--border)]">
               <div className="p-3">
-                <span className="text-[11px] font-mono text-neutral-500 block">
+                <span className="text-[11px] font-mono text-[var(--text-subtle)] block">
                   Surface area (km²)
                 </span>
-                <span className="text-lg font-display font-bold tabular-nums text-neutral-950 block mt-0.5 truncate">
+                <span className="text-lg font-display font-normal tabular-nums text-[var(--text)] block mt-0.5 truncate">
                   {areaStats.sqKilometers > 0 ? areaStats.sqKilometers.toLocaleString() : '0.00'}
                 </span>
               </div>
 
               <div className="p-3">
-                <span className="text-[11px] font-mono text-neutral-500 block">
+                <span className="text-[11px] font-mono text-[var(--text-subtle)] block">
                   Hectares (ha)
                 </span>
-                <span className="text-lg font-display font-bold tabular-nums text-neutral-950 block mt-0.5 truncate">
+                <span className="text-lg font-display font-normal tabular-nums text-[var(--text)] block mt-0.5 truncate">
                   {areaStats.hectares > 0 ? areaStats.hectares.toLocaleString() : '0.00'}
                 </span>
               </div>
 
               <div className="p-3">
-                <span className="text-[11px] font-mono text-neutral-500 block">
+                <span className="text-[11px] font-mono text-[var(--text-subtle)] block">
                   Square meters (m²)
                 </span>
-                <span className="text-sm font-mono font-semibold tabular-nums text-neutral-950 block mt-1 truncate">
+                <span className="text-sm font-mono font-semibold tabular-nums text-[var(--text)] block mt-1 truncate">
                   {areaStats.sqMeters > 0 ? areaStats.sqMeters.toLocaleString() : '0'}
                 </span>
               </div>
 
               <div className="p-3">
-                <span className="text-[11px] font-mono text-neutral-500 block">
+                <span className="text-[11px] font-mono text-[var(--text-subtle)] block">
                   Perimeter
                 </span>
-                <span className="text-sm font-mono font-semibold tabular-nums text-neutral-950 block mt-1 truncate">
+                <span className="text-sm font-mono font-semibold tabular-nums text-[var(--text)] block mt-1 truncate">
                   {areaStats.perimeterKm > 0
                     ? `${areaStats.perimeterKm.toLocaleString()} km`
                     : `${areaStats.perimeterMeters.toLocaleString()} m`}
@@ -716,8 +716,8 @@ export function SpatialAreaMap({
             </div>
 
             {pins.length === 1 && (
-              <div className="p-3 bg-neutral-50 rounded-lg border border-neutral-200 space-y-2 text-xs">
-                <div className="flex justify-between font-medium text-neutral-800">
+              <div className="p-3 bg-[var(--surface-muted)] rounded-lg border border-[var(--border)] space-y-2 text-xs">
+                <div className="flex justify-between font-medium text-[var(--text)]">
                   <span>Containment radius</span>
                   <span className="font-mono font-semibold tabular-nums">
                     {(singlePinRadiusMeters / 1000).toFixed(2)} km ({singlePinRadiusMeters} m)
@@ -734,17 +734,17 @@ export function SpatialAreaMap({
                     setSinglePinRadiusMeters(r)
                     recalculatePinnedArea(pins, r)
                   }}
-                  className="w-full accent-emerald-700"
+                  className="w-full accent-[#C9A227]"
                 />
-                <p className="text-[11px] text-neutral-500">
+                <p className="text-[11px] text-[var(--text-subtle)]">
                   Circular zone around Pin #1 (A = π · r²).
                 </p>
               </div>
             )}
 
             <div className="space-y-2">
-              <div className="flex items-center justify-between border-b border-neutral-200 pb-1.5">
-                <span className="text-xs font-medium text-neutral-800 tabular-nums">
+              <div className="flex items-center justify-between border-b border-[var(--border)] pb-1.5">
+                <span className="text-xs font-medium text-[var(--text)] tabular-nums">
                   Placed pins ({pins.length})
                 </span>
                 {pins.length > 0 && (
@@ -758,7 +758,7 @@ export function SpatialAreaMap({
                       setCopiedCoords(true)
                       setTimeout(() => setCopiedCoords(false), 2000)
                     }}
-                    className="text-xs text-emerald-700 hover:text-emerald-800 flex items-center gap-1 font-mono"
+                    className="text-xs text-[var(--accent-text)] hover:text-[var(--accent)] flex items-center gap-1 font-mono"
                   >
                     {copiedCoords ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
                     <span>{copiedCoords ? 'Copied' : 'Copy'}</span>
@@ -767,18 +767,18 @@ export function SpatialAreaMap({
               </div>
 
               {pins.length === 0 ? (
-                <p className="py-4 text-center text-xs text-neutral-500 border border-dashed border-neutral-300 rounded-md">
+                <p className="py-4 text-center text-xs text-[var(--text-subtle)] border border-dashed border-[var(--border-strong)] rounded-md">
                   Click points on the map to begin measuring.
                 </p>
               ) : (
-                <div className="divide-y divide-neutral-200 border border-neutral-200 rounded-md max-h-[160px] overflow-y-auto">
+                <div className="divide-y divide-[var(--border)] border border-[var(--border)] rounded-md max-h-[160px] overflow-y-auto">
                   {pins.map((pin) => (
                     <div
                       key={pin.id}
                       className="px-2.5 py-2 text-xs flex items-center justify-between gap-2"
                     >
                       <div className="flex items-center gap-2 min-w-0 flex-1">
-                        <span className="w-5 h-5 rounded-full bg-emerald-700 text-white font-semibold text-[11px] flex items-center justify-center shrink-0 font-mono tabular-nums">
+                        <span className="w-5 h-5 rounded-full bg-[#C9A227] text-white font-semibold text-[11px] flex items-center justify-center shrink-0 font-mono tabular-nums">
                           {pin.number}
                         </span>
                         <div className="min-w-0 flex-1">
@@ -791,9 +791,9 @@ export function SpatialAreaMap({
                                 prev.map((p) => (p.id === pin.id ? { ...p, label: newLabel } : p))
                               )
                             }}
-                            className="text-xs font-medium text-neutral-950 bg-transparent border-none p-0 focus:ring-0 w-full truncate"
+                            className="text-xs font-medium text-[var(--text)] bg-transparent border-none p-0 focus:ring-0 w-full truncate"
                           />
-                          <span className="font-mono text-[11px] tabular-nums text-neutral-500 block truncate">
+                          <span className="font-mono text-[11px] tabular-nums text-[var(--text-subtle)] block truncate">
                             {pin.lat.toFixed(4)}, {pin.lng.toFixed(4)}
                           </span>
                         </div>
@@ -803,7 +803,7 @@ export function SpatialAreaMap({
                         <button
                           type="button"
                           onClick={() => handleReverseGeocodePin(pin)}
-                          className="p-1 rounded hover:bg-neutral-100 text-neutral-600"
+                          className="p-1 rounded hover:bg-[var(--surface-muted)] text-[var(--text-muted)]"
                           title="Look up place name"
                         >
                           <Tag className="w-3.5 h-3.5" />
@@ -811,7 +811,7 @@ export function SpatialAreaMap({
                         <button
                           type="button"
                           onClick={() => handleRemovePin(pin.id)}
-                          className="p-1 rounded hover:bg-red-50 text-red-700"
+                          className="p-1 rounded hover:bg-[var(--danger-soft)] text-[var(--danger)]"
                           title="Remove pin"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
@@ -823,16 +823,16 @@ export function SpatialAreaMap({
               )}
             </div>
 
-            <div className="p-3 bg-neutral-50 rounded-lg border border-neutral-200 space-y-2">
+            <div className="p-3 bg-[var(--surface-muted)] rounded-lg border border-[var(--border)] space-y-2">
               <div className="flex items-center justify-between text-xs">
-                <span className="font-medium text-neutral-800">Population density</span>
-                <span className="font-mono font-semibold tabular-nums text-neutral-950">
+                <span className="font-medium text-[var(--text)]">Population density</span>
+                <span className="font-mono font-semibold tabular-nums text-[var(--text)]">
                   {densityPerKm2 > 0 ? `${densityPerKm2} / km²` : '—'}
                 </span>
               </div>
 
               <div className="flex items-center gap-2">
-                <label className="text-xs text-neutral-600 shrink-0">Population (N)</label>
+                <label className="text-xs text-[var(--text-muted)] shrink-0">Population (N)</label>
                 <input
                   type="number"
                   min="1"

@@ -80,15 +80,15 @@ export default function SupportThread() {
   }
 
   if (thread === undefined)
-    return <p className="text-center py-16 text-neutral-600 font-mono text-sm">Loading ticket…</p>
+    return <p className="text-center py-16 text-[var(--text-muted)] font-mono text-sm">Loading ticket…</p>
   if (thread === null)
-    return <p className="text-center py-16 text-red-700 text-sm">{error || 'Ticket not found.'}</p>
+    return <p className="text-center py-16 text-[var(--danger)] text-sm">{error || 'Ticket not found.'}</p>
 
   return (
     <div className="max-w-3xl mx-auto px-4 sm:px-6 py-10">
       <Link
         to={isAdmin ? '/admin' : '/support'}
-        className="text-xs font-mono text-neutral-600 hover:text-neutral-950 inline-flex items-center gap-1.5"
+        className="text-xs font-mono text-[var(--text-muted)] hover:text-[var(--text)] inline-flex items-center gap-1.5"
       >
         <ArrowLeft className="w-4 h-4" />
         <span>Back to tickets</span>
@@ -96,12 +96,12 @@ export default function SupportThread() {
 
       <div className="flex flex-wrap items-center justify-between gap-3 mt-3 mb-6">
         <div>
-          <h1 className="font-display font-bold text-2xl text-neutral-950">{thread.subject}</h1>
-          <p className="text-xs font-mono text-neutral-500 mt-1">
+          <h1 className="font-display font-normal text-2xl text-[var(--text)]">{thread.subject}</h1>
+          <p className="text-xs font-mono text-[var(--text-subtle)] mt-1">
             Category: {thread.category || 'General'} · Status:{' '}
             <span
               className={`font-semibold uppercase ${
-                thread.status === 'open' ? 'text-emerald-700' : 'text-neutral-600'
+                thread.status === 'open' ? 'text-[var(--accent-text)]' : 'text-[var(--text-muted)]'
               }`}
             >
               {thread.status}
@@ -115,7 +115,7 @@ export default function SupportThread() {
         )}
       </div>
 
-      <div className="field-card divide-y divide-neutral-200 mb-6 overflow-hidden">
+      <div className="field-card divide-y divide-[var(--border)] mb-6 overflow-hidden">
         {messages.map((m) => {
           const isSenderAdmin =
             m.sender_email === 'wanjivwasiwale@gmail.com' ||
@@ -124,24 +124,24 @@ export default function SupportThread() {
           return (
             <div
               key={m.id}
-              className={`p-4 ${isSenderAdmin ? 'bg-neutral-50' : 'bg-white'}`}
+              className={`p-4 ${isSenderAdmin ? 'bg-[var(--surface-muted)]' : 'bg-[var(--surface)]'}`}
             >
               <div className="flex items-center justify-between mb-2">
                 <div className="flex items-center gap-2">
-                  <span className="text-xs font-semibold text-neutral-950">
+                  <span className="text-xs font-semibold text-[var(--text)]">
                     {m.sender_email || 'User'}
                   </span>
                   {isSenderAdmin && (
-                    <span className="text-[11px] font-mono px-1.5 py-0.5 bg-emerald-50 text-emerald-800 border border-emerald-200 rounded">
+                    <span className="text-[11px] font-mono px-1.5 py-0.5 bg-[var(--accent-soft)] text-[var(--accent-hover)] dark:text-[#34D399] border border-[rgba(var(--accent-rgb),0.28)] rounded">
                       Staff
                     </span>
                   )}
                 </div>
-                <span className="text-[11px] font-mono tabular-nums text-neutral-500">
+                <span className="text-[11px] font-mono tabular-nums text-[var(--text-subtle)]">
                   {new Date(m.created_at).toLocaleString()}
                 </span>
               </div>
-              <p className="text-sm text-neutral-800 whitespace-pre-line leading-relaxed font-body max-w-prose">
+              <p className="text-sm text-[var(--text)] whitespace-pre-line leading-relaxed font-body max-w-prose">
                 {m.body}
               </p>
             </div>
@@ -161,7 +161,7 @@ export default function SupportThread() {
             value={reply}
             onChange={(e) => setReply(e.target.value)}
           />
-          {error && <p className="text-xs text-red-700" role="alert">{error}</p>}
+          {error && <p className="text-xs text-[var(--danger)]" role="alert">{error}</p>}
           <button
             type="submit"
             disabled={sending || !reply.trim()}
@@ -172,7 +172,7 @@ export default function SupportThread() {
           </button>
         </form>
       ) : (
-        <div className="p-4 bg-neutral-100 border border-neutral-200 rounded-md text-xs font-mono text-neutral-600 text-center">
+        <div className="p-4 bg-[var(--surface-muted)] border border-[var(--border)] rounded-md text-xs font-mono text-[var(--text-muted)] text-center">
           This support thread has been resolved and closed.
         </div>
       )}

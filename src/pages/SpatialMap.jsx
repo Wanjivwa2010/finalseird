@@ -24,10 +24,10 @@ export default function SpatialMap() {
     <div className="w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="font-display font-bold text-2xl sm:text-3xl tracking-tight text-neutral-950">
+          <h1 className="font-display font-normal text-2xl sm:text-3xl tracking-tight text-[var(--text)]">
             Location pinning & spatial area calculator
           </h1>
-          <p className="text-sm text-neutral-600 mt-1 max-w-prose">
+          <p className="text-sm text-[var(--text-muted)] mt-1 max-w-prose">
             Place and drag boundary pins across a school campus, clinic, or district to measure
             surface area (m², km², hectares) and calibrate transmission density.
           </p>
@@ -51,32 +51,32 @@ export default function SpatialMap() {
         onAreaCalculated={handleApplyToSimulation}
       />
 
-      <div className="bg-white border border-neutral-200 rounded-lg grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-neutral-200 text-xs">
+      <div className="bg-[var(--surface)] border border-[var(--border)] rounded-lg grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-[var(--border)] text-xs">
         <div className="p-5 space-y-1.5">
-          <div className="font-semibold text-neutral-950">
+          <div className="font-semibold text-[var(--text)]">
             1. Boundary enclosure
           </div>
-          <p className="text-neutral-600 leading-relaxed max-w-prose">
+          <p className="text-[var(--text-muted)] leading-relaxed max-w-prose">
             Click on the map to drop numbered pins. Three or more pins enclose a polygon and
             compute the perimeter and surface area.
           </p>
         </div>
 
         <div className="p-5 space-y-1.5">
-          <div className="font-semibold text-neutral-950">
+          <div className="font-semibold text-[var(--text)]">
             2. WGS84 geodesic math
           </div>
-          <p className="text-neutral-600 leading-relaxed max-w-prose">
+          <p className="text-[var(--text-muted)] leading-relaxed max-w-prose">
             Uses OpenStreetMap tiles and spherical excess formulas to measure coordinates and land
             zones directly in the browser.
           </p>
         </div>
 
         <div className="p-5 space-y-1.5">
-          <div className="font-semibold text-neutral-950">
+          <div className="font-semibold text-[var(--text)]">
             3. Density synchronization
           </div>
-          <p className="text-neutral-600 leading-relaxed max-w-prose">
+          <p className="text-[var(--text-muted)] leading-relaxed max-w-prose">
             Measured area converts into population density (N / km²), scaling contact transmission
             rates (β) for campus crowding.
           </p>

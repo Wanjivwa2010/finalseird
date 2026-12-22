@@ -1,24 +1,20 @@
 import React, { useState, useMemo, useEffect, useRef } from 'react'
 import { Link, useNavigate, useLocation } from 'react-router-dom'
-import { motion, AnimatePresence } from 'framer-motion'
-import L from 'leaflet'
 import {
   Search,
   Phone,
+  PhoneCall,
   Mail,
   MapPin,
   Clock,
-  Copy,
-  Check,
-  Navigation,
   ExternalLink,
   Database,
   ShieldCheck,
-  CalendarClock,
-  X,
   CheckCircle2,
   Store,
-  Lock,
+  LocateFixed,
+  X,
+  Bookmark,
 } from 'lucide-react'
 import { sanitizeSafeUrl } from '../lib/security.js'
 import {
@@ -33,6 +29,8 @@ import {
   cacheApprovedFacilityVerifications,
   getCallbackRequests,
   addCallbackRequest,
+  getFavoriteHospitalIds,
+  toggleFavoriteHospital,
   PARTNER_CARE_LISTINGS,
 } from '../lib/offlineStores.js'
 import {
@@ -41,62 +39,87 @@ import {
   submitFacilityVerificationRequest,
 } from '../lib/firestoreDb.js'
 import { useAuth } from '../lib/AuthContext.jsx'
+import { useLanguage } from '../lib/i18n.jsx'
+import { HospitalMapPanel } from '../components/hospitals/HospitalMapPanel.jsx'
+import { HospitalDetailPanel } from '../components/hospitals/HospitalDetailPanel.jsx'
+import { CallbackModal, VerifyFacilityModal } from '../components/hospitals/HospitalModals.jsx'
 
 const MAP_MARKER_LIMIT = 250
 const PAGE_SIZE = 30
+const SERVICE_CHIPS = [
+  'All',
+  'Maternity',
+  'Emergency',
+  'Laboratory',
+  'Pharmacy',
+  'Pediatrics',
+  'Infectious Disease',
+]
 
-function escapeHtml(value) {
-  return String(value ?? '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;')
-}
+// Precompute normalized search blob once for fast offline filtering across 2,843+ facilities
+const INDEXED_HOSPITALS = HOSPITALS_DIRECTORY.map((h) => ({
+  ...h,
+  _searchIndex: [
+    h.name,
+    h.city,
+    h.district,
+    h.province,
+    h.address,
+    h.type,
+    h.subType,
+    h.operator,
+    ...(Array.isArray(h.services) ? h.services : []),
+  ]
+    .filter(Boolean)
+    .join(' ')
+    .toLowerCase(),
+}))
 
-function createFacilityPinIcon(type, selected = false) {
-  const fill = selected
-    ? '#047857'
-    : type === 'Hospital'
-    ? '#b91c1c'
-    : type === 'Pharmacy'
-    ? '#0369a1'
-    : '#171717'
-  const size = selected ? 28 : 22
-  const half = size / 2
-  const symbol = type === 'Hospital' ? 'H' : type === 'Pharmacy' ? 'Rx' : '+'
-  return L.divIcon({
-    className: 'hospital-pin-marker',
-    html: `
-      <div style="width:${size}px;height:${size}px;transform:translate(-50%,-50%);display:flex;align-items:center;justify-content:center;border-radius:9999px;background:${fill};color:#ffffff;border:2px solid #ffffff;box-shadow:0 1px 4px rgba(0,0,0,0.35);font-weight:700;font-size:${selected ? 11 : 10}px;font-family:DM Sans,sans-serif;">${symbol}</div>
-    `,
-    iconSize: [size, size],
-    iconAnchor: [half, half],
-    popupAnchor: [0, -half],
-  })
+function haversineKm(lat1, lng1, lat2, lng2) {
+  const R = 6371
+  const toRad = (deg) => (deg * Math.PI) / 180
+  const dLat = toRad(lat2 - lat1)
+  const dLng = toRad(lng2 - lng1)
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(toRad(lat1)) *
+      Math.cos(toRad(lat2)) *
+      Math.sin(dLng / 2) *
+      Math.sin(dLng / 2)
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a))
+  return R * c
 }
 
 export default function Hospitals() {
   const { user, profile, isVerifiedStaff, showAds } = useAuth()
+  const { t } = useLanguage()
   const navigate = useNavigate()
   const location = useLocation()
 
-  const [search, setSearch] = useState('')
+  const [searchInput, setSearchInput] = useState('')
+  const [debouncedSearch, setDebouncedSearch] = useState('')
   const [provinceFilter, setProvinceFilter] = useState('All')
   const [typeFilter, setTypeFilter] = useState('All')
   const [operatorFilter, setOperatorFilter] = useState('All')
   const [onlyEmergency, setOnlyEmergency] = useState(false)
   const [onlyDirectPhone, setOnlyDirectPhone] = useState(false)
+  const [serviceFilter, setServiceFilter] = useState('All')
+  const [favoriteIds, setFavoriteIds] = useState(() => getFavoriteHospitalIds())
+  const [onlyFavorites, setOnlyFavorites] = useState(false)
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE)
-  const [selectedId, setSelectedId] = useState(HOSPITALS_DIRECTORY[0].id)
+  const [selectedId, setSelectedId] = useState(INDEXED_HOSPITALS[0].id)
   const [copiedId, setCopiedId] = useState(null)
 
-  // Only admin-approved facility updates apply to the directory
+  // GPS nearest-clinic sorting state
+  const [userLocation, setUserLocation] = useState(null)
+  const [gpsLoading, setGpsLoading] = useState(false)
+  const [gpsError, setGpsError] = useState('')
+
   const [verifications, setVerifications] = useState(() => getFacilityVerifications())
   const [myRequests, setMyRequests] = useState([])
   const [callbacks, setCallbacks] = useState(() => getCallbackRequests(user?.uid || null))
 
-  // Modals for Callback Request & Verified Staff Facility Submission
+  // Modals state
   const [callbackModalOpen, setCallbackModalOpen] = useState(false)
   const [cbName, setCbName] = useState('')
   const [cbPhone, setCbPhone] = useState('')
@@ -115,9 +138,14 @@ export default function Hospitals() {
   const [verSubmitting, setVerSubmitting] = useState(false)
   const [verError, setVerError] = useState('')
 
-  const mapContainerRef = useRef(null)
   const mapRef = useRef(null)
   const markersRef = useRef(new Map())
+
+  // 120ms debounce keeps mobile typing snappy
+  useEffect(() => {
+    const timer = setTimeout(() => setDebouncedSearch(searchInput), 120)
+    return () => clearTimeout(timer)
+  }, [searchInput])
 
   useEffect(() => {
     setCallbacks(getCallbackRequests(user?.uid || null))
@@ -126,7 +154,6 @@ export default function Hospitals() {
     }
   }, [user?.uid, profile?.username])
 
-  // Load admin-approved facility updates from Firestore (and staff user's own pending submissions)
   useEffect(() => {
     let active = true
     getApprovedFacilityVerifications()
@@ -152,35 +179,65 @@ export default function Hospitals() {
   }, [user?.uid, isVerifiedStaff])
 
   const mergedDirectory = useMemo(() => {
-    return HOSPITALS_DIRECTORY.map((h) => {
+    return INDEXED_HOSPITALS.map((h) => {
       const ov = verifications[h.id]
-      return ov ? { ...h, ...ov } : h
+      const base = ov ? { ...h, ...ov } : h
+      if (userLocation && typeof base.lat === 'number' && typeof base.lng === 'number') {
+        return {
+          ...base,
+          distanceKm: haversineKm(userLocation.lat, userLocation.lng, base.lat, base.lng),
+        }
+      }
+      return base
     })
-  }, [verifications])
+  }, [verifications, userLocation])
 
   const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase()
-    return mergedDirectory.filter((h) => {
+    const q = debouncedSearch.trim().toLowerCase()
+    const terms = q ? q.split(/\s+/).filter(Boolean) : []
+    const list = mergedDirectory.filter((h) => {
       if (provinceFilter !== 'All' && h.province !== provinceFilter) return false
       if (typeFilter !== 'All' && h.type !== typeFilter) return false
       if (operatorFilter !== 'All' && h.operator !== operatorFilter) return false
       if (onlyEmergency && !h.emergency24h) return false
       if (onlyDirectPhone && !h.phone) return false
-      if (!q) return true
-      return (
-        h.name.toLowerCase().includes(q) ||
-        (h.city || '').toLowerCase().includes(q) ||
-        (h.district || '').toLowerCase().includes(q) ||
-        h.province.toLowerCase().includes(q) ||
-        (h.address || '').toLowerCase().includes(q) ||
-        h.services.some((s) => s.toLowerCase().includes(q))
-      )
+      if (onlyFavorites && !favoriteIds.includes(h.id)) return false
+      if (serviceFilter !== 'All' && !h._searchIndex.includes(serviceFilter.toLowerCase())) return false
+      if (terms.length === 0) return true
+      return terms.every((term) => h._searchIndex.includes(term))
     })
-  }, [mergedDirectory, search, provinceFilter, typeFilter, operatorFilter, onlyEmergency, onlyDirectPhone])
+
+    if (userLocation) {
+      list.sort((a, b) => (a.distanceKm ?? 99999) - (b.distanceKm ?? 99999))
+    }
+    return list
+  }, [
+    mergedDirectory,
+    debouncedSearch,
+    provinceFilter,
+    typeFilter,
+    operatorFilter,
+    onlyEmergency,
+    onlyDirectPhone,
+    onlyFavorites,
+    favoriteIds,
+    serviceFilter,
+    userLocation,
+  ])
 
   useEffect(() => {
     setVisibleCount(PAGE_SIZE)
-  }, [search, provinceFilter, typeFilter, operatorFilter, onlyEmergency, onlyDirectPhone])
+  }, [
+    debouncedSearch,
+    provinceFilter,
+    typeFilter,
+    operatorFilter,
+    onlyEmergency,
+    onlyDirectPhone,
+    onlyFavorites,
+    serviceFilter,
+    userLocation,
+  ])
 
   const selectedHospital = useMemo(
     () => filtered.find((h) => h.id === selectedId) || filtered[0] || null,
@@ -205,71 +262,49 @@ export default function Hospitals() {
     return slice
   }, [filtered, selectedHospital])
 
-  useEffect(() => {
-    if (!mapContainerRef.current || mapRef.current) return
-    const map = L.map(mapContainerRef.current, {
-      center: [-13.8, 28.1],
-      zoom: 6,
-    })
-
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      attribution: '&copy; OpenStreetMap contributors',
-      maxZoom: 18,
-    }).addTo(map)
-
-    mapRef.current = map
-    const handleResize = () => map.invalidateSize()
-    const timer = setTimeout(handleResize, 200)
-    window.addEventListener('orientationchange', handleResize)
-    window.addEventListener('resize', handleResize)
-
-    let resizeObserver = null
-    if (typeof ResizeObserver !== 'undefined' && mapContainerRef.current) {
-      resizeObserver = new ResizeObserver(handleResize)
-      resizeObserver.observe(mapContainerRef.current)
+  const handleSortNearest = () => {
+    setGpsError('')
+    if (typeof navigator === 'undefined' || !navigator.geolocation) {
+      setGpsError('Location services are not supported in this browser.')
+      return
     }
+    setGpsLoading(true)
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        const coords = { lat: pos.coords.latitude, lng: pos.coords.longitude }
+        setUserLocation(coords)
+        setProvinceFilter('All')
+        setGpsLoading(false)
+      },
+      (err) => {
+        setGpsLoading(false)
+        setGpsError(
+          err.code === 1
+            ? 'Location permission denied. Enable GPS to sort nearest clinics.'
+            : 'Unable to read GPS coordinates right now. You can still search by province or district.'
+        )
+      },
+      { enableHighAccuracy: false, timeout: 10000, maximumAge: 120000 }
+    )
+  }
 
-    return () => {
-      clearTimeout(timer)
-      window.removeEventListener('orientationchange', handleResize)
-      window.removeEventListener('resize', handleResize)
-      if (resizeObserver) resizeObserver.disconnect()
-      map.remove()
-      mapRef.current = null
-    }
-  }, [])
+  const handleToggleFavorite = (hospitalId) => {
+    if (!hospitalId) return
+    const next = toggleFavoriteHospital(hospitalId)
+    setFavoriteIds(next)
+  }
 
-  useEffect(() => {
-    const map = mapRef.current
-    if (!map) return
-
-    markersRef.current.forEach((m) => map.removeLayer(m))
-    markersRef.current.clear()
-
-    mapFacilities.forEach((h) => {
-      const isSelected = selectedHospital?.id === h.id
-      const marker = L.marker([h.lat, h.lng], {
-        icon: createFacilityPinIcon(h.type, isSelected),
-      }).addTo(map)
-
-      marker.bindPopup(`
-        <div style="font-family: DM Sans, sans-serif; font-size: 12px; min-width: 200px;">
-          <strong style="color:#0F1714;">${escapeHtml(h.name)}</strong><br/>
-          <span style="color:#4A5852;">${escapeHtml(h.subType || h.type)} · ${escapeHtml(h.province)}</span><br/>
-          <span style="color:#4A5852;">${escapeHtml(h.address)}</span><br/>
-          ${
-            h.phone
-              ? `<span style="font-family: monospace; color:#047857; font-size:11px;">Tel: ${escapeHtml(h.phone)}</span><br/>`
-              : ''
-          }
-          <span style="font-family: monospace; color:#B91C1C; font-size:11px;">Emergency: ${escapeHtml(h.emergencyPhone)}</span>
-        </div>
-      `)
-
-      marker.on('click', () => setSelectedId(h.id))
-      markersRef.current.set(h.id, marker)
-    })
-  }, [mapFacilities, selectedHospital?.id])
+  const resetAllFilters = () => {
+    setSearchInput('')
+    setDebouncedSearch('')
+    setProvinceFilter('All')
+    setTypeFilter('All')
+    setOperatorFilter('All')
+    setOnlyEmergency(false)
+    setOnlyDirectPhone(false)
+    setOnlyFavorites(false)
+    setServiceFilter('All')
+  }
 
   const focusHospitalOnMap = (hospital) => {
     setSelectedId(hospital.id)
@@ -363,20 +398,52 @@ export default function Hospitals() {
     setCbNotice(`Callback request queued for ${selectedHospital.name}.`)
   }
 
+  const hasActiveFilters =
+    Boolean(searchInput.trim()) ||
+    provinceFilter !== 'All' ||
+    typeFilter !== 'All' ||
+    operatorFilter !== 'All' ||
+    onlyEmergency ||
+    onlyDirectPhone ||
+    onlyFavorites ||
+    serviceFilter !== 'All'
+
   return (
     <div className="max-w-[1280px] mx-auto px-4 sm:px-6 py-8 space-y-6">
-      <div>
-        <h1 className="font-display font-bold text-2xl sm:text-3xl tracking-tight text-[var(--text)]">
-          Zambian health facilities directory
-        </h1>
-        <p className="text-sm text-[var(--text-muted)] mt-1 max-w-prose tabular-nums">
-          Search {HOSPITALS_DIRECTORY.length.toLocaleString()} cached hospitals, clinics, and
-          pharmacies across 10 provinces.
-        </p>
+      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
+        <div>
+          <h1 className="font-display font-normal text-2xl sm:text-3xl tracking-tight text-[var(--text)]">
+            {t('hospitals_title')}
+          </h1>
+          <p className="text-sm text-[var(--text-muted)] mt-1 max-w-prose tabular-nums">
+            {t('hospitals_subtitle')} ({HOSPITALS_DIRECTORY.length.toLocaleString()} cached facilities)
+          </p>
+        </div>
+
+        {/* One-tap emergency dial bar */}
+        <div className="flex flex-wrap items-center gap-2 p-2.5 rounded bg-[var(--danger-soft)] border border-[rgba(185,28,28,0.2)]">
+          <span className="text-[11px] font-medium text-[var(--danger)] px-1">
+            {t('hospitals_emergency_bar')}
+          </span>
+          {[
+            { num: '991', label: '991 Ambulance' },
+            { num: '992', label: '992 Police/EMS' },
+            { num: '112', label: '112 Toll-Free' },
+          ].map((item) => (
+            <a
+              key={item.num}
+              href={`tel:${item.num}`}
+              className="inline-flex items-center gap-1.5 min-h-[36px] px-2.5 rounded-lg bg-[var(--surface)] border border-[rgba(var(--danger-rgb),0.28)] text-[var(--danger)] text-xs font-mono font-semibold hover:bg-[var(--danger-soft)] transition-colors"
+            >
+              <PhoneCall className="w-3 h-3" />
+              <span>{item.label}</span>
+            </a>
+          ))}
+        </div>
       </div>
 
       {cbNotice && (
-        <div className="p-3.5 rounded-xl bg-[var(--accent-soft)] border border-[rgba(4,120,87,0.25)] text-xs text-[var(--accent-hover)] flex items-center justify-between gap-2">
+        <div className="p-3.5 rounded bg-[var(--accent-soft)] border border-[rgba(var(--accent-rgb),0.25)] text-xs text-[var(--accent-hover)] flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <CheckCircle2 className="w-4 h-4 shrink-0" />
             <span>{cbNotice}</span>
@@ -387,16 +454,35 @@ export default function Hospitals() {
         </div>
       )}
 
+      {gpsError && (
+        <div className="p-3 rounded bg-[var(--warning-soft)] border border-[rgba(180,83,9,0.25)] text-xs text-[var(--warning)] flex items-center justify-between gap-2">
+          <span>{gpsError}</span>
+          <button type="button" onClick={() => setGpsError('')} aria-label="Dismiss GPS notice">
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+      )}
+
       <div className="health-card p-4 grid grid-cols-1 md:grid-cols-12 gap-3">
         <div className="relative md:col-span-5">
           <Search className="w-4 h-4 text-[var(--text-subtle)] absolute left-3 top-1/2 -translate-y-1/2" />
           <input
             type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search facility name, district, town, or service…"
-            className="field-input text-sm !pl-9"
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
+            placeholder={t('hospitals_search_ph')}
+            className="field-input text-sm !pl-9 !pr-9"
           />
+          {searchInput && (
+            <button
+              type="button"
+              onClick={() => setSearchInput('')}
+              aria-label="Clear search"
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[var(--text-subtle)] hover:text-[var(--text)] p-1"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          )}
         </div>
 
         <select
@@ -405,7 +491,9 @@ export default function Hospitals() {
           aria-label="Filter by province"
           className="field-input text-sm md:col-span-3"
         >
-          <option value="All">All provinces ({HOSPITALS_DIRECTORY.length.toLocaleString()})</option>
+          <option value="All">
+            {t('hospitals_all_provinces')} ({HOSPITALS_DIRECTORY.length.toLocaleString()})
+          </option>
           {HOSPITAL_PROVINCES.map((p) => (
             <option key={p} value={p}>
               {p} Province
@@ -419,10 +507,10 @@ export default function Hospitals() {
           aria-label="Filter by facility type"
           className="field-input text-sm md:col-span-2"
         >
-          <option value="All">All types</option>
-          {FACILITY_TYPES.map((t) => (
-            <option key={t} value={t}>
-              {t}
+          <option value="All">{t('hospitals_all_types')}</option>
+          {FACILITY_TYPES.map((ft) => (
+            <option key={ft} value={ft}>
+              {ft}
             </option>
           ))}
         </select>
@@ -433,7 +521,7 @@ export default function Hospitals() {
           aria-label="Filter by operator"
           className="field-input text-sm md:col-span-2"
         >
-          <option value="All">All operators</option>
+          <option value="All">{t('hospitals_all_operators')}</option>
           {OPERATOR_TYPES.map((op) => (
             <option key={op} value={op}>
               {op}
@@ -442,37 +530,141 @@ export default function Hospitals() {
         </select>
 
         <div className="md:col-span-12 flex flex-wrap items-center justify-between gap-3 pt-1 text-xs">
-          <div className="flex flex-wrap items-center gap-4">
+          <div className="flex flex-wrap items-center gap-3">
+            <button
+              type="button"
+              onClick={handleSortNearest}
+              disabled={gpsLoading}
+              className={`inline-flex items-center gap-1.5 min-h-[36px] px-3 rounded-lg border font-medium transition-colors ${
+                userLocation
+                  ? 'bg-[var(--accent-soft)] text-[var(--accent-hover)] border-[rgba(var(--accent-rgb),0.3)]'
+                  : 'bg-[var(--surface)] text-[var(--text)] border-[var(--border)] hover:border-[var(--accent)]'
+              }`}
+            >
+              <LocateFixed className="w-3.5 h-3.5 text-[var(--accent)]" />
+              <span>
+                {gpsLoading
+                  ? t('hospitals_gps_loading')
+                  : userLocation
+                  ? t('hospitals_gps_active')
+                  : t('hospitals_gps_btn')}
+              </span>
+            </button>
+            {userLocation && (
+              <button
+                type="button"
+                onClick={() => setUserLocation(null)}
+                className="text-[var(--text-muted)] hover:text-[var(--text)] underline"
+              >
+                {t('hospitals_gps_clear')}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setOnlyFavorites((v) => !v)}
+              className={`inline-flex items-center gap-1.5 min-h-[36px] px-3 rounded-lg border font-medium transition-colors ${
+                onlyFavorites
+                  ? 'bg-[var(--accent)] text-white border-[var(--accent)]'
+                  : 'bg-[var(--surface)] text-[var(--text)] border-[var(--border)] hover:border-[var(--accent)]'
+              }`}
+            >
+              <Bookmark className={`w-3.5 h-3.5 ${onlyFavorites ? 'fill-current' : 'text-[var(--accent)]'}`} />
+              <span>Saved clinics ({favoriteIds.length})</span>
+            </button>
             <label className="inline-flex items-center gap-2 text-[var(--text-muted)] cursor-pointer min-h-[36px]">
               <input
                 type="checkbox"
                 checked={onlyEmergency}
                 onChange={(e) => setOnlyEmergency(e.target.checked)}
-                className="accent-emerald-700 rounded"
+                className="accent-[#C9A227] rounded"
               />
-              <span>Emergency / Hospital acute care</span>
+              <span>Emergency / 24h</span>
             </label>
             <label className="inline-flex items-center gap-2 text-[var(--text-muted)] cursor-pointer min-h-[36px]">
               <input
                 type="checkbox"
                 checked={onlyDirectPhone}
                 onChange={(e) => setOnlyDirectPhone(e.target.checked)}
-                className="accent-emerald-700 rounded"
+                className="accent-[#C9A227] rounded"
               />
-              <span>With direct telephone number</span>
+              <span>Direct phone</span>
             </label>
+            {hasActiveFilters && (
+              <button
+                type="button"
+                onClick={resetAllFilters}
+                className="text-[var(--accent)] font-medium hover:underline"
+              >
+                {t('hospitals_reset_filters')}
+              </button>
+            )}
           </div>
           <span className="font-mono tabular-nums text-[var(--text-subtle)]">
             Showing {visibleList.length} of {filtered.length.toLocaleString()} matching facilities
           </span>
+        </div>
+
+        <div className="md:col-span-12 flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-1 border-t border-[var(--border)]">
+          <span className="text-[11px] font-mono text-[var(--text-subtle)] shrink-0 mr-1">
+            Service:
+          </span>
+          {SERVICE_CHIPS.map((chip) => {
+            const active = serviceFilter === chip
+            return (
+              <button
+                key={chip}
+                type="button"
+                onClick={() => setServiceFilter(chip)}
+                className={`min-h-[32px] px-2.5 rounded-lg text-[11px] font-medium border whitespace-nowrap shrink-0 transition-colors ${
+                  active
+                    ? 'bg-[var(--accent-soft)] text-[var(--accent-hover)] border-[var(--accent)] font-semibold'
+                    : 'bg-[var(--bg)] text-[var(--text-muted)] border-[var(--border)] hover:text-[var(--text)]'
+                }`}
+              >
+                {chip}
+              </button>
+            )
+          })}
         </div>
       </div>
 
       <div className="grid md:grid-cols-12 gap-5 lg:gap-6 items-start">
         <div className="md:col-span-6 space-y-3 max-h-[55dvh] md:max-h-[680px] overflow-y-auto pr-1">
           {filtered.length === 0 ? (
-            <div className="health-card p-8 text-center text-sm text-[var(--text-muted)]">
-              No facilities match your current filters. Clear search or adjust province/type.
+            <div className="health-card p-8 text-center space-y-3">
+              <div className="font-display font-normal text-base text-[var(--text)]">
+                {t('hospitals_empty_title')}
+              </div>
+              <p className="text-xs text-[var(--text-muted)] max-w-sm mx-auto">
+                {t('hospitals_empty_desc')}
+              </p>
+              <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+                {onlyFavorites && (
+                  <button
+                    type="button"
+                    onClick={() => setOnlyFavorites(false)}
+                    className="btn-secondary !min-h-[38px] text-xs"
+                  >
+                    Clear saved-only filter
+                  </button>
+                )}
+                {provinceFilter !== 'All' && (
+                  <button
+                    type="button"
+                    onClick={() => setProvinceFilter('All')}
+                    className="btn-secondary !min-h-[38px] text-xs"
+                  >
+                    Search all provinces
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={resetAllFilters}
+                  className="btn-primary !min-h-[38px] text-xs"
+                >
+                  {t('hospitals_reset_filters')}
+                </button>
+              </div>
             </div>
           ) : (
             <>
@@ -491,13 +683,18 @@ export default function Hospitals() {
                     <div className="flex items-start justify-between gap-3">
                       <div>
                         <div className="flex flex-wrap items-center gap-1.5">
-                          <h2 className="font-display font-bold text-base text-[var(--text)]">
+                          <h2 className="font-display font-normal text-base text-[var(--text)]">
                             {h.name}
                           </h2>
                           {h.verifiedBadge && (
                             <span className="status-badge status-badge--accent">
                               <ShieldCheck className="w-3 h-3" />
                               <span>Admin Approved</span>
+                            </span>
+                          )}
+                          {typeof h.distanceKm === 'number' && (
+                            <span className="text-[11px] font-mono font-semibold text-[var(--accent)] tabular-nums">
+                              ~{h.distanceKm.toFixed(1)} km
                             </span>
                           )}
                         </div>
@@ -508,13 +705,32 @@ export default function Hospitals() {
                           {h.province} Province
                         </p>
                       </div>
-                      <span
-                        className={`status-badge shrink-0 ${
-                          h.type === 'Hospital' ? 'status-badge--danger' : 'status-badge--accent'
-                        }`}
-                      >
-                        {h.type}
-                      </span>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation()
+                            handleToggleFavorite(h.id)
+                          }}
+                          aria-label={favoriteIds.includes(h.id) ? 'Remove saved clinic' : 'Save clinic'}
+                          className={`p-1.5 rounded-lg border transition-colors ${
+                            favoriteIds.includes(h.id)
+                              ? 'bg-[var(--accent-soft)] border-[var(--accent)] text-[var(--accent)]'
+                              : 'bg-[var(--surface)] border-[var(--border)] text-[var(--text-subtle)] hover:text-[var(--accent)]'
+                          }`}
+                        >
+                          <Bookmark
+                            className={`w-3.5 h-3.5 ${favoriteIds.includes(h.id) ? 'fill-current' : ''}`}
+                          />
+                        </button>
+                        <span
+                          className={`status-badge shrink-0 ${
+                            h.type === 'Hospital' ? 'status-badge--danger' : 'status-badge--accent'
+                          }`}
+                        >
+                          {h.type}
+                        </span>
+                      </div>
                     </div>
 
                     <div className="grid sm:grid-cols-2 gap-2 text-xs text-[var(--text-muted)]">
@@ -587,7 +803,7 @@ export default function Hospitals() {
                   onClick={() => setVisibleCount((c) => c + PAGE_SIZE)}
                   className="btn-secondary w-full text-xs tabular-nums"
                 >
-                  Load more facilities ({(filtered.length - visibleCount).toLocaleString()} remaining)
+                  {t('hospitals_load_more')} ({(filtered.length - visibleCount).toLocaleString()} remaining)
                 </button>
               )}
             </>
@@ -596,109 +812,31 @@ export default function Hospitals() {
 
         <div className="md:col-span-6 space-y-4 md:sticky md:top-16">
           <div className="health-card !p-0 overflow-hidden">
-            <div className="p-3.5 bg-[var(--surface-dark)] text-[var(--text-inverse)] border-b border-[var(--border)] flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2 text-xs font-medium">
-                <Navigation className="w-4 h-4 text-emerald-400" />
-                <span>Interactive facility locator</span>
-              </div>
-              <span className="text-[11px] font-mono text-neutral-300 tabular-nums">
-                {filtered.length > MAP_MARKER_LIMIT
-                  ? `Showing ${MAP_MARKER_LIMIT} of ${filtered.length.toLocaleString()} pins`
-                  : `${mapFacilities.length.toLocaleString()} pins mapped`}
-              </span>
-            </div>
-
-            <div
-              ref={mapContainerRef}
-              className="w-full h-[280px] sm:h-[340px] lg:h-[360px] landscape-compact-map z-0"
+            <HospitalMapPanel
+              mapFacilities={mapFacilities}
+              totalFiltered={filtered.length}
+              selectedHospital={selectedHospital}
+              onSelectFacility={setSelectedId}
+              userLocation={userLocation}
+              mapRefExternal={mapRef}
+              markersRefExternal={markersRef}
             />
-
-            <AnimatePresence mode="wait">
-              {selectedHospital && (
-                <motion.div
-                  key={selectedHospital.id}
-                  initial={{ opacity: 0, y: 4 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  exit={{ opacity: 0 }}
-                  transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
-                  className="p-4 bg-[var(--surface)] border-t border-[var(--border)] space-y-3"
-                >
-                  <div className="flex items-start justify-between gap-3">
-                    <div>
-                      <span className="text-[11px] font-mono text-[var(--text-subtle)]">
-                        Source: {selectedHospital.source}
-                        {selectedHospital.verifiedBy ? ` · Approved update (${selectedHospital.verifiedBy})` : ''}
-                      </span>
-                      <h3 className="font-display font-bold text-base text-[var(--text)]">
-                        {selectedHospital.name}
-                      </h3>
-                      <p className="text-xs text-[var(--text-muted)] mt-0.5">{selectedHospital.notes}</p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => copyCoords(selectedHospital)}
-                      className="btn-secondary !min-h-[38px] text-xs !py-1 !px-2.5 shrink-0"
-                    >
-                      {copiedId === selectedHospital.id ? (
-                        <Check className="w-3.5 h-3.5 text-[var(--accent)]" />
-                      ) : (
-                        <Copy className="w-3.5 h-3.5" />
-                      )}
-                      <span>{copiedId === selectedHospital.id ? 'Copied' : 'Coords'}</span>
-                    </button>
-                  </div>
-
-                  <div className="grid grid-cols-2 gap-3 text-xs pt-2 border-t border-[var(--border)]">
-                    <div>
-                      <span className="text-[11px] font-mono text-[var(--text-subtle)] block">
-                        Coordinates
-                      </span>
-                      <span className="font-mono tabular-nums text-[var(--text)]">
-                        {selectedHospital.lat.toFixed(5)}, {selectedHospital.lng.toFixed(5)}
-                      </span>
-                    </div>
-                    <div>
-                      <span className="text-[11px] font-mono text-[var(--text-subtle)] block">
-                        Contact / Emergency
-                      </span>
-                      <span className="font-mono tabular-nums text-[var(--text)]">
-                        {selectedHospital.phone || selectedHospital.emergencyPhone}
-                      </span>
-                    </div>
-                  </div>
-
-                  {selectedPendingRequest && (
-                    <div className="p-2.5 rounded-lg bg-[var(--warning-soft)] border border-[rgba(180,83,9,0.22)] text-xs text-[var(--warning)]">
-                      Your verification update for this facility is pending admin approval.
-                    </div>
-                  )}
-
-                  <div className="flex flex-wrap gap-2 pt-2 border-t border-[var(--border)]">
-                    <button
-                      type="button"
-                      onClick={openCallbackModal}
-                      className="btn-primary !min-h-[40px] text-xs flex-1"
-                    >
-                      <CalendarClock className="w-4 h-4" />
-                      <span>{user ? 'Request clinic callback' : 'Sign in for clinic callback'}</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={openVerifyModal}
-                      className="btn-secondary !min-h-[40px] text-xs"
-                    >
-                      <ShieldCheck className="w-4 h-4 text-[var(--accent)]" />
-                      <span>Verify facility (Staff)</span>
-                    </button>
-                  </div>
-                </motion.div>
-              )}
-            </AnimatePresence>
+            <HospitalDetailPanel
+              selectedHospital={selectedHospital}
+              selectedPendingRequest={selectedPendingRequest}
+              copiedId={copiedId}
+              onCopyCoords={copyCoords}
+              onOpenCallback={openCallbackModal}
+              onOpenVerify={openVerifyModal}
+              user={user}
+              isFavorite={Boolean(selectedHospital && favoriteIds.includes(selectedHospital.id))}
+              onToggleFavorite={() => handleToggleFavorite(selectedHospital?.id)}
+            />
           </div>
 
           {user && callbacks.length > 0 && (
             <div className="health-card !p-4 space-y-2">
-              <h3 className="font-display font-bold text-xs text-[var(--text)]">
+              <h3 className="font-display font-normal text-xs text-[var(--text)]">
                 Your queued clinic callbacks ({callbacks.length})
               </h3>
               <div className="divide-y divide-[var(--border)] text-xs">
@@ -719,7 +857,7 @@ export default function Hospitals() {
 
           {user && isVerifiedStaff && myRequests.length > 0 && (
             <div className="health-card !p-4 space-y-2">
-              <h3 className="font-display font-bold text-xs text-[var(--text)]">
+              <h3 className="font-display font-normal text-xs text-[var(--text)]">
                 Your facility verification submissions ({myRequests.length})
               </h3>
               <div className="divide-y divide-[var(--border)] text-xs">
@@ -750,13 +888,12 @@ export default function Hospitals() {
         </div>
       </div>
 
-      {/* Partner Pharmacy & Telehealth Listings (Individual Free Plan only) */}
       {showAds && (
         <section className="health-card !p-5 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <Store className="w-4 h-4 text-[var(--accent)]" />
-              <h2 className="font-display font-bold text-base text-[var(--text)]">
+              <h2 className="font-display font-normal text-base text-[var(--text)]">
                 Partner pharmacies &amp; telehealth desks
               </h2>
             </div>
@@ -766,7 +903,7 @@ export default function Hospitals() {
             {PARTNER_CARE_LISTINGS.map((p) => (
               <div
                 key={p.id}
-                className="p-4 rounded-xl bg-[var(--bg)] border border-[var(--border)] space-y-1 text-xs"
+                className="p-4 rounded bg-[var(--bg)] border border-[var(--border)] space-y-1 text-xs"
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="font-mono text-[11px] text-[var(--accent)] font-medium">
@@ -774,7 +911,7 @@ export default function Hospitals() {
                   </span>
                   <span className="text-[11px] font-mono text-[var(--text-subtle)]">{p.hours}</span>
                 </div>
-                <div className="font-display font-bold text-sm text-[var(--text)]">{p.name}</div>
+                <div className="font-display font-normal text-sm text-[var(--text)]">{p.name}</div>
                 <p className="text-[var(--text-muted)] leading-relaxed">{p.offer}</p>
               </div>
             ))}
@@ -782,12 +919,11 @@ export default function Hospitals() {
         </section>
       )}
 
-      {/* Dataset Attribution */}
       <section className="health-card !p-5 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <Database className="w-4 h-4 text-[var(--accent)]" />
-            <h2 className="font-display font-bold text-base text-[var(--text)]">
+            <h2 className="font-display font-normal text-base text-[var(--text)]">
               Dataset sources
             </h2>
           </div>
@@ -803,7 +939,7 @@ export default function Hospitals() {
               href={sanitizeSafeUrl(src.url)}
               target="_blank"
               rel="noopener noreferrer"
-              className="p-3.5 bg-[var(--bg)] border border-[var(--border)] rounded-xl hover:border-[var(--accent)] transition-colors flex flex-col justify-between gap-2"
+              className="p-3.5 bg-[var(--bg)] border border-[var(--border)] rounded hover:border-[var(--accent)] transition-colors flex flex-col justify-between gap-2"
             >
               <div>
                 <div className="font-semibold text-[var(--text)] flex items-center justify-between gap-1">
@@ -817,184 +953,46 @@ export default function Hospitals() {
         </div>
       </section>
 
-      {/* Callback Request Modal (Account-only) */}
-      {callbackModalOpen && selectedHospital && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true">
-          <form onSubmit={handleRequestCallback} className="health-card w-full max-w-md space-y-4 p-6">
-            <div className="flex items-start justify-between gap-2">
-              <div>
-                <h3 className="font-display font-bold text-lg text-[var(--text)]">
-                  Request clinic callback
-                </h3>
-                <p className="text-xs text-[var(--text-muted)]">{selectedHospital.name}</p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setCallbackModalOpen(false)}
-                className="p-2 min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg hover:bg-[var(--surface-muted)]"
-                aria-label="Close"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-            {cbError && (
-              <div className="p-2.5 rounded-lg bg-[var(--danger-soft)] text-xs text-[var(--danger)]">
-                {cbError}
-              </div>
-            )}
-            <div>
-              <label className="field-label">Your full name</label>
-              <input className="field-input" required value={cbName} onChange={(e) => setCbName(e.target.value)} placeholder="e.g. Chanda Mwansa" />
-            </div>
-            <div>
-              <label className="field-label">Phone number (MTN / Airtel / Zamtel)</label>
-              <input className="field-input" required value={cbPhone} onChange={(e) => setCbPhone(e.target.value)} placeholder="+260 97..." />
-            </div>
-            <div>
-              <label className="field-label">Preferred window</label>
-              <select className="field-input" value={cbWindow} onChange={(e) => setCbWindow(e.target.value)}>
-                <option>Today (Morning)</option>
-                <option>Today (Afternoon)</option>
-                <option>Tomorrow (Morning)</option>
-              </select>
-            </div>
-            <div>
-              <label className="field-label">Brief reason</label>
-              <input className="field-input" value={cbReason} onChange={(e) => setCbReason(e.target.value)} placeholder="e.g. Malaria test / Antenatal visit" />
-            </div>
-            <button type="submit" className="btn-primary w-full text-xs">
-              Queue callback request
-            </button>
-          </form>
-        </div>
-      )}
+      <CallbackModal
+        open={callbackModalOpen}
+        onClose={() => setCallbackModalOpen(false)}
+        selectedHospital={selectedHospital}
+        onSubmit={handleRequestCallback}
+        cbError={cbError}
+        cbName={cbName}
+        setCbName={setCbName}
+        cbPhone={cbPhone}
+        setCbPhone={setCbPhone}
+        cbWindow={cbWindow}
+        setCbWindow={setCbWindow}
+        cbReason={cbReason}
+        setCbReason={setCbReason}
+      />
 
-      {/* Facility Staff Verification Modal (Verified Staff Accounts -> Pending Admin Approval) */}
-      {verifyModalOpen && selectedHospital && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4" role="dialog" aria-modal="true">
-          <div className="health-card w-full max-w-md space-y-4 p-6">
-            <div className="flex items-start justify-between gap-2">
-              <div>
-                <h3 className="font-display font-bold text-lg text-[var(--text)]">
-                  Facility staff verification
-                </h3>
-                <p className="text-xs text-[var(--text-muted)]">{selectedHospital.name}</p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setVerifyModalOpen(false)}
-                className="p-2 min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg hover:bg-[var(--surface-muted)]"
-                aria-label="Close"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            {!user ? (
-              <div className="space-y-4 text-xs">
-                <div className="p-3.5 rounded-xl bg-[var(--bg)] border border-[var(--border)] flex items-start gap-2.5">
-                  <Lock className="w-4 h-4 text-[var(--accent)] shrink-0 mt-0.5" />
-                  <p className="text-[var(--text-muted)] leading-relaxed">
-                    Only signed-in, admin-verified healthcare staff accounts can submit facility
-                    updates. All submissions require administrator approval before appearing publicly.
-                  </p>
-                </div>
-                <div className="flex gap-2">
-                  <Link
-                    to="/login"
-                    state={{ from: location }}
-                    onClick={() => setVerifyModalOpen(false)}
-                    className="btn-primary flex-1 text-xs"
-                  >
-                    Sign in to staff account
-                  </Link>
-                  <button
-                    type="button"
-                    onClick={() => setVerifyModalOpen(false)}
-                    className="btn-secondary text-xs"
-                  >
-                    Cancel
-                  </button>
-                </div>
-              </div>
-            ) : !isVerifiedStaff ? (
-              <div className="space-y-4 text-xs">
-                <div className="p-3.5 rounded-xl bg-[var(--warning-soft)] border border-[rgba(180,83,9,0.25)] text-[var(--warning)] leading-relaxed">
-                  Your account ({profile?.email || user.email}) is not marked as verified facility
-                  staff yet. An administrator must verify your staff credentials before you can
-                  submit facility updates.
-                </div>
-                <div className="flex gap-2">
-                  <Link
-                    to="/support"
-                    onClick={() => setVerifyModalOpen(false)}
-                    className="btn-primary flex-1 text-xs"
-                  >
-                    Request staff verification
-                  </Link>
-                  <button
-                    type="button"
-                    onClick={() => setVerifyModalOpen(false)}
-                    className="btn-secondary text-xs"
-                  >
-                    Close
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <form onSubmit={handleSubmitVerification} className="space-y-4">
-                <p className="text-xs text-[var(--text-muted)] leading-relaxed">
-                  Verified staff submission for <strong>{profile?.username || user.email}</strong>.
-                  Changes remain pending until approved by an administrator.
-                </p>
-                {verError && (
-                  <div className="p-2.5 rounded-lg bg-[var(--danger-soft)] text-xs text-[var(--danger)]">
-                    {verError}
-                  </div>
-                )}
-                <div>
-                  <label className="field-label">Staff role</label>
-                  <select className="field-input" value={verStaffRole} onChange={(e) => setVerStaffRole(e.target.value)}>
-                    <option>Hospital Administrator</option>
-                    <option>Medical Officer in Charge</option>
-                    <option>District Health Information Officer</option>
-                  </select>
-                </div>
-                <div>
-                  <label className="field-label">Direct phone number</label>
-                  <input className="field-input" maxLength={40} value={verPhone} onChange={(e) => setVerPhone(e.target.value)} placeholder="+260 ..." />
-                </div>
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <label className="field-label">Operating hours</label>
-                    <input className="field-input" required maxLength={100} value={verHours} onChange={(e) => setVerHours(e.target.value)} />
-                  </div>
-                  <div>
-                    <label className="field-label">Available bed count</label>
-                    <input className="field-input" maxLength={20} value={verBeds} onChange={(e) => setVerBeds(e.target.value)} placeholder="e.g. 120" />
-                  </div>
-                </div>
-                <div>
-                  <label className="field-label">Verification note (optional)</label>
-                  <input className="field-input" maxLength={400} value={verNotes} onChange={(e) => setVerNotes(e.target.value)} placeholder="e.g. Confirmed updated maternity ward hours" />
-                </div>
-                <label className="flex items-center gap-2 text-xs text-[var(--text)] min-h-[44px] cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={verEmergency}
-                    onChange={(e) => setVerEmergency(e.target.checked)}
-                    className="accent-emerald-700"
-                  />
-                  <span>Confirm 24/7 emergency intake active</span>
-                </label>
-                <button type="submit" disabled={verSubmitting} className="btn-primary w-full text-xs">
-                  {verSubmitting ? 'Submitting for approval…' : 'Submit for admin approval'}
-                </button>
-              </form>
-            )}
-          </div>
-        </div>
-      )}
+      <VerifyFacilityModal
+        open={verifyModalOpen}
+        onClose={() => setVerifyModalOpen(false)}
+        selectedHospital={selectedHospital}
+        user={user}
+        profile={profile}
+        isVerifiedStaff={isVerifiedStaff}
+        location={location}
+        onSubmit={handleSubmitVerification}
+        verError={verError}
+        verStaffRole={verStaffRole}
+        setVerStaffRole={setVerStaffRole}
+        verPhone={verPhone}
+        setVerPhone={setVerPhone}
+        verHours={verHours}
+        setVerHours={setVerHours}
+        verBeds={verBeds}
+        setVerBeds={setVerBeds}
+        verNotes={verNotes}
+        setVerNotes={setVerNotes}
+        verEmergency={verEmergency}
+        setVerEmergency={setVerEmergency}
+        verSubmitting={verSubmitting}
+      />
     </div>
   )
 }

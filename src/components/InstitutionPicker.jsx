@@ -43,9 +43,9 @@ export default function InstitutionPicker({ onSelect }) {
       </div>
 
       {open && (
-        <div className="absolute z-20 mt-1 w-full max-h-64 overflow-y-auto bg-white border border-neutral-200 rounded-lg shadow-sm divide-y divide-neutral-200">
+        <div className="absolute z-20 mt-1 w-full max-h-64 overflow-y-auto bg-[var(--surface)] border border-[var(--border)] rounded-lg shadow-sm divide-y divide-[var(--border)]">
           {results.length === 0 ? (
-            <p className="p-3 text-xs text-neutral-600">
+            <p className="p-3 text-xs text-[var(--text-muted)]">
               No matching institution — enter details manually below.
             </p>
           ) : (
@@ -54,18 +54,18 @@ export default function InstitutionPicker({ onSelect }) {
                 type="button"
                 key={inst.name}
                 onClick={() => handlePick(inst)}
-                className="w-full text-left px-3 py-2 hover:bg-neutral-50 transition-colors flex items-center justify-between gap-2"
+                className="w-full text-left px-3 py-2 hover:bg-[var(--surface-muted)] transition-colors flex items-center justify-between gap-2"
               >
                 <span className="min-w-0">
-                  <span className="block text-xs font-medium text-neutral-950 truncate">
+                  <span className="block text-xs font-medium text-[var(--text)] truncate">
                     {inst.name}
                   </span>
-                  <span className="flex items-center gap-1 text-xs font-mono text-neutral-500">
+                  <span className="flex items-center gap-1 text-xs font-mono text-[var(--text-subtle)]">
                     <MapPin className="w-3 h-3 shrink-0" />
                     <span>{inst.province}</span>
                   </span>
                 </span>
-                <span className="shrink-0 text-xs font-mono tabular-nums text-neutral-700 bg-neutral-100 px-2 py-0.5 rounded">
+                <span className="shrink-0 text-xs font-mono tabular-nums text-[var(--text-muted)] bg-[var(--surface-muted)] px-2 py-0.5 rounded">
                   {inst.areaM2.toLocaleString()} m²
                 </span>
               </button>
@@ -73,7 +73,7 @@ export default function InstitutionPicker({ onSelect }) {
           )}
         </div>
       )}
-      <p className="text-xs text-neutral-500 mt-1">
+      <p className="text-xs text-[var(--text-subtle)] mt-1">
         Select an institution to fill location and campus area below, or enter values manually.
       </p>
     </div>

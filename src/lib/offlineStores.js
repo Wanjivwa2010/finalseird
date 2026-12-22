@@ -416,3 +416,216 @@ export function purgeAllUserOfflineStores(userId) {
     }
   }
 }
+
+// 6. SAVED FAVORITE CLINICS (Works offline with or without sign-in)
+const FAVORITES_KEY = 'sentinel_favorite_hospitals_v1'
+
+export function getFavoriteHospitalIds() {
+  const list = readJson(FAVORITES_KEY, [])
+  return Array.isArray(list) ? list.filter((id) => typeof id === 'string') : []
+}
+
+export function toggleFavoriteHospital(hospitalId) {
+  if (!hospitalId) return getFavoriteHospitalIds()
+  const current = getFavoriteHospitalIds()
+  const next = current.includes(hospitalId)
+    ? current.filter((id) => id !== hospitalId)
+    : [hospitalId, ...current].slice(0, 60)
+  writeJson(FAVORITES_KEY, next)
+  return next
+}
+
+// 7. UNDER-5 IMMUNIZATION DUE STATUS & REMINDER HELPER
+const EPI_DUE_DAYS = {
+  bcg: 0,
+  opv0: 0,
+  penta1: 42,
+  penta2: 70,
+  penta3: 98,
+  mr1: 270,
+  mr2: 540,
+}
+
+export function computeUnder5DueStatus(member) {
+  const completed = new Set(Array.isArray(member?.under5Vaccines) ? member.under5Vaccines : [])
+  const remaining = EPI_UNDER5_SCHEDULE.filter((v) => !completed.has(v.id))
+  if (remaining.length === 0) {
+    return {
+      completedCount: EPI_UNDER5_SCHEDULE.length,
+      totalCount: EPI_UNDER5_SCHEDULE.length,
+      nextDue: null,
+      overdue: [],
+      dueSoon: [],
+      ageDays: null,
+      statusText: 'All core Under-5 vaccines completed',
+    }
+  }
+
+  let ageDays = null
+  if (member?.dob) {
+    const dobTime = new Date(member.dob).getTime()
+    if (!Number.isNaN(dobTime) && dobTime <= Date.now()) {
+      ageDays = Math.floor((Date.now() - dobTime) / 86400000)
+    }
+  }
+
+  const overdue = []
+  const dueSoon = []
+  if (ageDays !== null) {
+    for (const v of remaining) {
+      const target = EPI_DUE_DAYS[v.id] ?? 0
+      if (ageDays > target + 21) {
+        overdue.push(v)
+      } else if (ageDays >= target - 14) {
+        dueSoon.push(v)
+      }
+    }
+  }
+
+  const nextDue = overdue[0] || dueSoon[0] || remaining[0]
+  let statusText = `Next due: ${nextDue.label} (${nextDue.dueAge})`
+  if (overdue.length > 0) {
+    statusText = `${overdue.length} vaccine${overdue.length > 1 ? 's' : ''} overdue — next: ${overdue[0].label}`
+  } else if (dueSoon.length > 0) {
+    statusText = `Due now: ${dueSoon[0].label} (${dueSoon[0].dueAge})`
+  }
+
+  return {
+    completedCount: EPI_UNDER5_SCHEDULE.length - remaining.length,
+    totalCount: EPI_UNDER5_SCHEDULE.length,
+    nextDue,
+    overdue,
+    dueSoon,
+    ageDays,
+    statusText,
+  }
+}
+
+// 8. OFFLINE BACKUP EXPORT & VALIDATED RESTORE (Family, Vault, Reminders, Callbacks, Favorites)
+const MAX_BACKUP_BYTES = 2 * 1024 * 1024
+
+export function buildOfflineBackupPayload(userId) {
+  return {
+    schema: 'sentinel-offline-backup-v1',
+    exportedAt: new Date().toISOString(),
+    favorites: getFavoriteHospitalIds(),
+    familyProfiles: userId ? getFamilyProfiles(userId) : [],
+    vaultItems: userId ? getVaultItems(userId) : [],
+    reminders: userId ? getReminders(userId) : [],
+    callbacks: userId ? getCallbackRequests(userId) : [],
+  }
+}
+
+export function exportOfflineBackup(userId) {
+  const payload = buildOfflineBackupPayload(userId)
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = `Sentinel_Offline_Backup_${new Date().toISOString().slice(0, 10)}.json`
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  URL.revokeObjectURL(url)
+  return payload
+}
+
+export function importOfflineBackup(userId, rawText) {
+  if (!rawText || typeof rawText !== 'string') {
+    throw new Error('Backup file is empty or unreadable.')
+  }
+  if (rawText.length > MAX_BACKUP_BYTES) {
+    throw new Error('Backup file is too large (limit: 2 MB).')
+  }
+  let parsed
+  try {
+    parsed = JSON.parse(rawText)
+  } catch {
+    throw new Error('Backup file is not valid JSON.')
+  }
+  if (!parsed || typeof parsed !== 'object' || parsed.schema !== 'sentinel-offline-backup-v1') {
+    throw new Error('Unsupported backup format. Please select a Sentinel offline backup file.')
+  }
+
+  let restoredCounts = { family: 0, vault: 0, reminders: 0, favorites: 0 }
+
+  if (Array.isArray(parsed.favorites)) {
+    const cleanFavs = parsed.favorites
+      .slice(0, 60)
+      .filter((id) => typeof id === 'string')
+      .map((id) => sanitizePlainText(id, 120))
+      .filter(Boolean)
+    writeJson(FAVORITES_KEY, cleanFavs)
+    restoredCounts.favorites = cleanFavs.length
+  }
+
+  if (userId && Array.isArray(parsed.familyProfiles)) {
+    const cleanFamily = parsed.familyProfiles
+      .slice(0, 20)
+      .filter((m) => m && typeof m === 'object')
+      .map((m, idx) => ({
+        id: sanitizePlainText(m.id || (idx === 0 ? 'self' : `fam-${Date.now()}-${idx}`), 80),
+        name: sanitizePlainText(m.name || 'Family Member', 100) || 'Family Member',
+        relation: sanitizePlainText(m.relation || 'Family', 60),
+        ageGroup: sanitizePlainText(m.ageGroup || 'Adult (18–64)', 60),
+        dob: sanitizePlainText(m.dob || '', 20),
+        bloodGroup: sanitizePlainText(m.bloodGroup || 'Unknown', 16),
+        allergies: sanitizePlainText(m.allergies || 'None recorded', 240) || 'None recorded',
+        under5Vaccines: Array.isArray(m.under5Vaccines)
+          ? m.under5Vaccines.filter((v) => typeof v === 'string').slice(0, 20)
+          : [],
+        growthLogs: Array.isArray(m.growthLogs)
+          ? m.growthLogs.slice(0, 20).map((g) => ({
+              id: sanitizePlainText(g?.id || `g-${Date.now()}`, 60),
+              ageMonths: Number(g?.ageMonths) || 0,
+              weightKg: Number(g?.weightKg) || 0,
+              heightCm: Number(g?.heightCm) || 0,
+              date: sanitizePlainText(g?.date || '', 40),
+            }))
+          : [],
+        updatedAt: new Date().toISOString(),
+      }))
+    if (cleanFamily.length > 0) {
+      writeJson(scopedKey(KEYS.FAMILY, userId), cleanFamily)
+      restoredCounts.family = cleanFamily.length
+    }
+  }
+
+  if (userId && Array.isArray(parsed.vaultItems)) {
+    const cleanVault = parsed.vaultItems
+      .slice(0, 30)
+      .filter((v) => v && typeof v === 'object')
+      .map((v, idx) => ({
+        id: sanitizePlainText(v.id || `vault-${Date.now()}-${idx}`, 80),
+        memberId: sanitizePlainText(v.memberId || 'self', 60),
+        memberName: sanitizePlainText(v.memberName || 'Primary Member', 100),
+        title: sanitizePlainText(v.title || 'Clinical document', 140) || 'Clinical document',
+        category: sanitizePlainText(v.category || 'Prescription', 60),
+        facility: sanitizePlainText(v.facility || '', 140),
+        notes: sanitizePlainText(v.notes || '', 500),
+        imageDataUrl: sanitizeImageDataUrl(v.imageDataUrl || ''),
+        createdAt: sanitizePlainText(v.createdAt || new Date().toISOString(), 40),
+      }))
+    writeJson(scopedKey(KEYS.VAULT, userId), cleanVault)
+    restoredCounts.vault = cleanVault.length
+  }
+
+  if (userId && Array.isArray(parsed.reminders)) {
+    const cleanReminders = parsed.reminders
+      .slice(0, 50)
+      .filter((r) => r && typeof r === 'object')
+      .map((r, idx) => ({
+        id: sanitizePlainText(r.id || `rem-${Date.now()}-${idx}`, 80),
+        title: sanitizePlainText(r.title || 'Reminder', 140) || 'Reminder',
+        time: sanitizePlainText(r.time || '08:00', 10),
+        memberName: sanitizePlainText(r.memberName || 'Primary Member', 100),
+        channel: sanitizePlainText(r.channel || 'Browser notification', 60),
+        active: Boolean(r.active),
+      }))
+    writeJson(scopedKey(KEYS.REMINDERS, userId), cleanReminders)
+    restoredCounts.reminders = cleanReminders.length
+  }
+
+  return restoredCounts
+}
+

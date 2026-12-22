@@ -40,9 +40,9 @@ const SECTIONS = [
   },
   {
     number: '5',
-    title: 'Sentinel Predict (Institutional SEIRD Outbreak Modeling)',
+    title: 'Sentinel Predict (Institutional Outbreak Forecasting)',
     paragraphs: [
-      'Access to live SEIRD compartmental simulations, district hospital-bed demand projections, spatial boundary calibration, outbreak field logging, and Situation Report (SitRep) exports under Sentinel Predict is limited to verified Health Officials, NGOs, Researchers, and Administrators.',
+      'Access to the adaptive predictive epidemiological model, district hospital-bed demand projections, spatial boundary calibration, outbreak field logging, and Situation Report (SitRep) exports under Sentinel Predict is limited to verified Health Officials, NGOs, Researchers, and Administrators.',
       'Simulation curves and reproduction-number estimates rely on user-supplied parameters and simplified mathematical compartmental assumptions. They are intended solely to support scenario planning and operational preparedness and should not be treated as guaranteed epidemiological forecasts.',
     ],
   },
@@ -88,7 +88,7 @@ export default function TermsOfService() {
           <span>Legal &amp; Clinical Use Notice</span>
         </div>
 
-        <h1 className="font-display font-bold text-3xl sm:text-4xl tracking-tight text-[var(--text)]">
+        <h1 className="font-display font-normal text-3xl sm:text-4xl tracking-tight text-[var(--text)]">
           Terms of Service
         </h1>
         <p className="text-xs font-mono text-[var(--text-subtle)]">
@@ -96,7 +96,7 @@ export default function TermsOfService() {
         </p>
       </div>
 
-      <div className="rounded-2xl bg-[var(--danger-soft)] border border-[rgba(185,28,28,0.2)] p-4 flex items-start gap-3 text-xs sm:text-sm text-[var(--danger)] leading-relaxed">
+      <div className="rounded-md bg-[var(--danger-soft)] border border-[rgba(185,28,28,0.2)] p-4 flex items-start gap-3 text-xs sm:text-sm text-[var(--danger)] leading-relaxed">
         <AlertTriangle className="w-5 h-5 shrink-0 mt-0.5" />
         <div>
           <strong>Medical Emergency Notice:</strong> Sentinel is an educational and care-navigation
@@ -109,7 +109,7 @@ export default function TermsOfService() {
       <div className="health-card divide-y divide-[var(--border)]">
         {SECTIONS.map((sec) => (
           <section key={sec.number} className="p-6 space-y-2.5">
-            <h2 className="font-display font-bold text-lg text-[var(--text)]">
+            <h2 className="font-display font-normal text-lg text-[var(--text)]">
               {sec.number}. {sec.title}
             </h2>
             {sec.paragraphs.map((p, idx) => (

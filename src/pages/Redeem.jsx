@@ -37,8 +37,8 @@ export default function Redeem() {
   return (
     <div className="max-w-md mx-auto px-4 py-16">
       <div className="mb-6">
-        <h1 className="font-display font-bold text-2xl text-neutral-950">Redeem product key</h1>
-        <p className="text-neutral-600 text-sm mt-1">
+        <h1 className="font-display font-normal text-2xl text-[var(--text)]">Redeem product key</h1>
+        <p className="text-[var(--text-muted)] text-sm mt-1">
           Enter your 16-character license key issued by district administration.
         </p>
       </div>
@@ -62,12 +62,12 @@ export default function Redeem() {
           <div
             className={`p-3 rounded-md text-xs flex items-center gap-2 ${
               message.ok
-                ? 'bg-emerald-50 text-emerald-900 border border-emerald-200'
-                : 'bg-red-50 text-red-700 border border-red-200'
+                ? 'bg-[var(--accent-soft)] text-[var(--accent-hover)] dark:text-[#34D399] border border-[rgba(var(--accent-rgb),0.28)]'
+                : 'bg-[var(--danger-soft)] text-[var(--danger)] border border-[rgba(var(--danger-rgb),0.28)]'
             }`}
             role="alert"
           >
-            {message.ok ? <CheckCircle className="w-4 h-4 text-emerald-700 shrink-0" /> : <AlertCircle className="w-4 h-4 shrink-0" />}
+            {message.ok ? <CheckCircle className="w-4 h-4 text-[var(--accent-text)] shrink-0" /> : <AlertCircle className="w-4 h-4 shrink-0" />}
             <span>{message.text}</span>
           </div>
         )}

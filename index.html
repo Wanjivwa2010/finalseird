@@ -1,82 +1,193 @@
 <!doctype html>
-<html lang="en">
+<html lang="en-ZM">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#047857" />
+    <meta name="theme-color" content="#EDE6DB" />
+    <script>
+      (function () {
+        try {
+          var saved = localStorage.getItem('sentinel_theme_v1') || 'system';
+          var isDark = saved === 'dark' || (saved === 'system' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+          if (isDark) document.documentElement.classList.add('dark');
+          document.documentElement.style.colorScheme = isDark ? 'dark' : 'light';
+        } catch (e) {}
+      })();
+    </script>
+    <meta name="application-name" content="Sentinel Health" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-    <meta name="apple-mobile-web-app-title" content="Sentinel" />
+    <meta name="apple-mobile-web-app-title" content="Sentinel Health" />
 
-    <title>Sentinel Health – Zambian E-Health &amp; Clinic Finder</title>
+    <title>Sentinel Health – Zambia E-Health, Clinics &amp; Alerts</title>
     <meta
       name="description"
-      content="Consult Sentinel AI Doctor, locate 2,843 Zambian clinics and hospitals, verify natural remedies, and manage family health records."
+      content="Consult Sentinel AI Doctor, find 2,843 Zambian hospitals, read outbreak alerts, check natural remedies, and carry an offline clinic QR card."
     />
     <meta
       name="keywords"
-      content="Sentinel Health, Zambia E-Health, Zambian hospitals directory, AI Doctor Zambia, natural remedies safety, ORS mixing guide, public health surveillance"
+      content="Sentinel Health Zambia, Zambian hospitals directory, AI Doctor Lusaka, cholera malaria alerts Zambia, natural remedies safety, clinic QR card"
     />
     <meta
       name="robots"
       content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1"
     />
+    <meta name="geo.region" content="ZM" />
+    <meta name="geo.country" content="ZM" />
+    <meta name="geo.placename" content="Lusaka, Zambia" />
+    <meta name="geo.position" content="-15.4167;28.2833" />
+    <meta name="ICBM" content="-15.4167, 28.2833" />
 
     <link rel="canonical" href="https://sentihealth.seird.workers.dev/" />
+    <link rel="alternate" hreflang="en-ZM" href="https://sentihealth.seird.workers.dev/" />
+    <link rel="alternate" hreflang="x-default" href="https://sentihealth.seird.workers.dev/" />
 
-    <!-- OpenGraph Social Card -->
+    <!-- OpenGraph Social Card (WhatsApp / Facebook / LinkedIn Zambia) -->
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Sentinel Health" />
     <meta property="og:locale" content="en_ZM" />
+    <meta property="og:locale:alternate" content="en_GB" />
     <meta property="og:url" content="https://sentihealth.seird.workers.dev/" />
-    <meta property="og:title" content="Sentinel Health – Zambian E-Health &amp; Clinic Finder" />
+    <meta property="og:title" content="Sentinel Health – Zambia E-Health, Clinics &amp; Alerts" />
     <meta
       property="og:description"
-      content="Consult Sentinel AI Doctor, locate 2,843 Zambian clinics and hospitals, verify natural remedies, and manage family health records."
+      content="Consult Sentinel AI Doctor, find 2,843 Zambian hospitals, read outbreak alerts, check natural remedies, and carry an offline clinic QR card."
     />
-    <meta property="og:image" content="https://sentihealth.seird.workers.dev/assets/aistudio/hero_health_bg.jpg" />
-    <meta property="og:image:alt" content="Sentinel Zambian E-Health care and clinic directory" />
+    <meta property="og:image" content="https://sentihealth.seird.workers.dev/assets/og/sentinel-zambia-outreach.jpg" />
+    <meta property="og:image:secure_url" content="https://sentihealth.seird.workers.dev/assets/og/sentinel-zambia-outreach.jpg" />
+    <meta property="og:image:type" content="image/jpeg" />
+    <meta property="og:image:width" content="1376" />
+    <meta property="og:image:height" content="768" />
+    <meta property="og:image:alt" content="Zambian community immunization and primary healthcare clinic outreach team" />
 
     <!-- Twitter / X Card -->
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="Sentinel Health – Zambian E-Health &amp; Clinic Finder" />
+    <meta name="twitter:url" content="https://sentihealth.seird.workers.dev/" />
+    <meta name="twitter:title" content="Sentinel Health – Zambia E-Health, Clinics &amp; Alerts" />
     <meta
       name="twitter:description"
-      content="Consult Sentinel AI Doctor, locate 2,843 Zambian clinics and hospitals, verify natural remedies, and manage family health records."
+      content="Consult Sentinel AI Doctor, find 2,843 Zambian hospitals, read outbreak alerts, check natural remedies, and carry an offline clinic QR card."
     />
-    <meta name="twitter:image" content="https://sentihealth.seird.workers.dev/assets/aistudio/hero_health_bg.jpg" />
+    <meta name="twitter:image" content="https://sentihealth.seird.workers.dev/assets/og/sentinel-zambia-outreach.jpg" />
+    <meta name="twitter:image:alt" content="Zambian community immunization and primary healthcare clinic outreach team" />
 
-    <!-- Schema.org Structured Data -->
-    <script type="application/ld+json">
+    <!-- Google Site Name, Organization, WebApplication & Sitelinks Structured Data -->
+    <script type="application/ld+json" id="sentinel-structured-data">
       {
         "@context": "https://schema.org",
-        "@type": "WebApplication",
-        "name": "Sentinel Health",
-        "alternateName": "Sentinel Zambian National E-Health & SEIRD Sentinel",
-        "url": "https://sentihealth.seird.workers.dev/",
-        "applicationCategory": "HealthApplication",
-        "operatingSystem": "All",
-        "description": "Consult Sentinel AI Doctor, locate 2,843 Zambian clinics and hospitals, verify natural remedies, and manage family health records.",
-        "areaServed": {
-          "@type": "Country",
-          "name": "Zambia"
-        },
-        "availableLanguage": ["English", "Bemba", "Nyanja", "Tonga", "Lozi"],
-        "offers": {
-          "@type": "Offer",
-          "price": "0",
-          "priceCurrency": "ZMW"
-        }
+        "@graph": [
+          {
+            "@type": "WebSite",
+            "@id": "https://sentihealth.seird.workers.dev/#website",
+            "url": "https://sentihealth.seird.workers.dev/",
+            "name": "Sentinel Health",
+            "alternateName": ["Sentinel", "Sentinel Zambia"],
+            "inLanguage": "en-ZM",
+            "potentialAction": {
+              "@type": "SearchAction",
+              "target": "https://sentihealth.seird.workers.dev/hospitals?q={search_term_string}",
+              "query-input": "required name=search_term_string"
+            }
+          },
+          {
+            "@type": "Organization",
+            "@id": "https://sentihealth.seird.workers.dev/#organization",
+            "name": "Sentinel Health",
+            "url": "https://sentihealth.seird.workers.dev/",
+            "logo": {
+              "@type": "ImageObject",
+              "url": "https://sentihealth.seird.workers.dev/pwa-512x512.png",
+              "width": 512,
+              "height": 512
+            },
+            "address": {
+              "@type": "PostalAddress",
+              "addressLocality": "Lusaka",
+              "addressCountry": "ZM"
+            },
+            "areaServed": {
+              "@type": "Country",
+              "name": "Zambia"
+            }
+          },
+          {
+            "@type": "WebApplication",
+            "@id": "https://sentihealth.seird.workers.dev/#webapp",
+            "name": "Sentinel Health",
+            "url": "https://sentihealth.seird.workers.dev/",
+            "applicationCategory": "HealthApplication",
+            "operatingSystem": "All",
+            "description": "Consult Sentinel AI Doctor, find 2,843 Zambian hospitals, read outbreak alerts, check natural remedies, and carry an offline clinic QR card.",
+            "inLanguage": ["en-ZM", "bem", "nya", "toi", "loz"],
+            "offers": {
+              "@type": "Offer",
+              "price": "0",
+              "priceCurrency": "ZMW"
+            }
+          },
+          {
+            "@type": "ItemList",
+            "@id": "https://sentihealth.seird.workers.dev/#sitelinks",
+            "name": "Sentinel Health Key Sections",
+            "itemListElement": [
+              {
+                "@type": "SiteNavigationElement",
+                "position": 1,
+                "name": "AI Doctor Consultation",
+                "description": "Consult the Sentinel clinical chatbot for structured symptom guidance, red-flag screening, and clinic prep in 5 Zambian languages.",
+                "url": "https://sentihealth.seird.workers.dev/doctor"
+              },
+              {
+                "@type": "SiteNavigationElement",
+                "position": 2,
+                "name": "Zambian Hospitals Directory",
+                "description": "Search 2,843 verified Zambian clinics, district hospitals, pharmacies, and 24/7 emergency departments across all 10 provinces.",
+                "url": "https://sentihealth.seird.workers.dev/hospitals"
+              },
+              {
+                "@type": "SiteNavigationElement",
+                "position": 3,
+                "name": "Outbreak Alerts & Health Articles",
+                "description": "Read verified public health outbreak announcements and preventive clinical guidance from Zambian institutions and hospitals.",
+                "url": "https://sentihealth.seird.workers.dev/bulletins"
+              },
+              {
+                "@type": "SiteNavigationElement",
+                "position": 4,
+                "name": "Health Services & Triage",
+                "description": "Run clinical triage checks, log blood pressure and BMI, mix WHO Oral Rehydration Salts safely, and manage medications.",
+                "url": "https://sentihealth.seird.workers.dev/services"
+              },
+              {
+                "@type": "SiteNavigationElement",
+                "position": 5,
+                "name": "Natural Remedies Safety",
+                "description": "Check evidence-based herb safety notes and prescription drug interactions for common Zambian natural remedies before use.",
+                "url": "https://sentihealth.seird.workers.dev/remedies"
+              },
+              {
+                "@type": "SiteNavigationElement",
+                "position": 6,
+                "name": "Institutions & Outbreak Model",
+                "description": "Explore Sentinel adaptive SEIRD outbreak forecasting, district risk mapping, and pilot onboarding for health offices and NGOs.",
+                "url": "https://sentihealth.seird.workers.dev/institutions"
+              }
+            ]
+          }
+        ]
       }
     </script>
 
     <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+    <link rel="icon" type="image/png" sizes="192x192" href="/pwa-192x192.png" />
+    <link rel="icon" type="image/png" sizes="512x512" href="/pwa-512x512.png" />
+    <link rel="shortcut icon" href="/pwa-192x192.png" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..700&family=IBM+Plex+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:ital,opsz,wght@0,6..96,400..700;1,6..96,400..500&family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..700&family=IBM+Plex+Mono:wght@400;500;600&display=swap"
       rel="stylesheet"
     />
     <link
@@ -87,7 +198,23 @@
     />
   </head>
   <body class="font-body antialiased">
-    <div id="root"></div>
+    <div id="root">
+      <div
+        id="sentinel-boot-loader"
+        role="status"
+        aria-label="Loading"
+        style="min-height:100dvh;display:flex;align-items:center;justify-content:center;"
+      >
+        <style>
+          #sentinel-boot-loader{background:#EDE6DB}
+          html.dark #sentinel-boot-loader{background:#132319}
+          #sentinel-spinner{width:32px;height:32px;border-radius:9999px;border:2px solid rgba(31,61,43,.22);border-top-color:#C9A227;animation:sSpin .75s linear infinite}
+          html.dark #sentinel-spinner{border-color:rgba(237,230,219,.22);border-top-color:#C9A227}
+          @keyframes sSpin{to{transform:rotate(360deg)}}
+        </style>
+        <div id="sentinel-spinner"></div>
+      </div>
+    </div>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>

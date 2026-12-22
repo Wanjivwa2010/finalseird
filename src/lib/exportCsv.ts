@@ -34,9 +34,9 @@ export function generateSeirdCsv(
   ]
 
   const metadata = [
-    `# Sentinel Epidemiological SEIRD Simulation Export`,
+    `# Sentinel Outbreak Forecast Simulation Export`,
     `# Location: ${meta?.location || 'District Outbreak'}`,
-    `# Model: ${meta?.modelName || 'SEIRD Differential Engine'}`,
+    `# Model: ${meta?.modelName || 'Adaptive Predictive Epidemiological Model'}`,
     `# Basic R0: ${simulation.basicR0 ? simulation.basicR0.toFixed(3) : 'N/A'}`,
     `# Peak Day: Day ${simulation.peakDay || 0}`,
     `# Peak Active Infections: ${Math.round(simulation.peakInfected || 0)}`,

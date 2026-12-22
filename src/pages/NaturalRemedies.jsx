@@ -16,22 +16,24 @@ import {
   COMMON_MEDICATIONS,
   checkRemedyInteractions,
 } from '../lib/naturalRemedies.js'
+import { useLanguage } from '../lib/i18n.jsx'
 
 function evidenceBadgeStyle(level) {
   if (level.startsWith('Strong')) {
-    return 'bg-emerald-50 text-emerald-800 border-emerald-200'
+    return 'bg-[var(--accent-soft)] text-[var(--accent-hover)] dark:text-[#34D399] border-[rgba(var(--accent-rgb),0.28)]'
   }
   if (level.startsWith('Moderate')) {
-    return 'bg-neutral-100 text-neutral-800 border-neutral-200'
+    return 'bg-[var(--surface-muted)] text-[var(--text)] border-[var(--border)]'
   }
   if (level.startsWith('Caution')) {
-    return 'bg-red-50 text-red-800 border-red-200'
+    return 'bg-[var(--danger-soft)] text-[var(--danger)] border-[rgba(var(--danger-rgb),0.28)]'
   }
-  return 'bg-amber-50 text-amber-800 border-amber-200'
+  return 'bg-[var(--warning-soft)] text-[var(--warning)] border-[rgba(var(--warning-rgb),0.28)]'
 }
 
 export default function NaturalRemedies() {
   const navigate = useNavigate()
+  const { t } = useLanguage()
   const [query, setQuery] = useState('')
   const [category, setCategory] = useState('All')
   const [selectedMeds, setSelectedMeds] = useState([])
@@ -82,12 +84,11 @@ export default function NaturalRemedies() {
     <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8 space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="font-display font-bold text-2xl sm:text-3xl tracking-tight text-neutral-950">
-            Natural remedies & safety checker
+          <h1 className="font-display font-normal text-2xl sm:text-3xl tracking-tight text-[var(--text)]">
+            {t('remedies_title')}
           </h1>
-          <p className="text-sm text-neutral-600 mt-1 max-w-prose">
-            Look up evidence ratings, safe preparation methods, contraindications, and potential
-            interactions with prescription medications before using herbal or home remedies.
+          <p className="text-sm text-[var(--text-muted)] mt-1 max-w-prose">
+            {t('remedies_subtitle')}
           </p>
         </div>
       </div>
@@ -100,7 +101,7 @@ export default function NaturalRemedies() {
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search remedy or symptom (e.g. ginger, cough, nausea, diarrhea, blood pressure)…"
+              placeholder={t('remedies_search_ph')}
               className="field-input text-sm !pl-9"
             />
           </div>
@@ -110,7 +111,7 @@ export default function NaturalRemedies() {
             aria-label="Filter by category"
             className="field-input text-sm md:w-64"
           >
-            <option value="All">All categories ({NATURAL_REMEDIES.length})</option>
+            <option value="All">{t('remedies_all_categories')} ({NATURAL_REMEDIES.length})</option>
             {REMEDY_CATEGORIES.map((c) => (
               <option key={c} value={c}>
                 {c}
@@ -119,17 +120,17 @@ export default function NaturalRemedies() {
           </select>
         </div>
 
-        <div className="pt-3 border-t border-neutral-200 space-y-2">
+        <div className="pt-3 border-t border-[var(--border)] space-y-2">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-medium text-neutral-900 flex items-center gap-1.5">
-              <Pill className="w-3.5 h-3.5 text-emerald-700" />
-              <span>Screen against your current medications:</span>
+            <span className="text-xs font-medium text-[var(--text)] flex items-center gap-1.5">
+              <Pill className="w-3.5 h-3.5 text-[var(--accent-text)]" />
+              <span>{t('remedies_screen_meds')}</span>
             </span>
             {selectedMeds.length > 0 && (
               <button
                 type="button"
                 onClick={() => setSelectedMeds([])}
-                className="text-xs text-neutral-500 hover:text-neutral-900 underline"
+                className="text-xs text-[var(--text-subtle)] hover:text-[var(--text)] underline"
               >
                 Clear ({selectedMeds.length})
               </button>
@@ -143,10 +144,10 @@ export default function NaturalRemedies() {
                   key={med}
                   type="button"
                   onClick={() => toggleMedication(med)}
-                  className={`text-xs px-2.5 py-1 rounded-md border transition-colors ${
+                  className={`text-xs min-h-[36px] px-3 py-1.5 rounded-sm border transition-colors ${
                     active
-                      ? 'bg-emerald-700 text-white border-emerald-700 font-medium'
-                      : 'bg-neutral-50 text-neutral-700 border-neutral-200 hover:border-neutral-300'
+                      ? 'bg-[#1F3D2B] dark:bg-[#C9A227] text-[#EDE6DB] dark:text-[#132319] border-[#1F3D2B] dark:border-[#C9A227] font-medium'
+                      : 'bg-[var(--surface-muted)] text-[var(--text-muted)] border-[var(--border)] hover:border-[var(--border-strong)]'
                   }`}
                 >
                   {med}
@@ -160,9 +161,8 @@ export default function NaturalRemedies() {
       <div className="grid md:grid-cols-12 gap-5 lg:gap-6 items-start">
         <div className="md:col-span-5 space-y-2.5 max-h-[52dvh] md:max-h-[680px] overflow-y-auto pr-1">
           {filtered.length === 0 ? (
-            <div className="field-card p-8 text-center text-sm text-neutral-600">
-              No natural remedies match your search. Try searching by condition such as nausea,
-              cough, dehydration, or joint stiffness.
+            <div className="field-card p-8 text-center text-sm text-[var(--text-muted)]">
+              {t('remedies_empty')}
             </div>
           ) : (
             filtered.map((r) => {
@@ -175,16 +175,16 @@ export default function NaturalRemedies() {
                   onClick={() => setSelectedRemedyId(r.id)}
                   className={`w-full text-left field-card p-4 transition-colors space-y-2 ${
                     isSelected
-                      ? 'border-emerald-700 ring-1 ring-emerald-700'
-                      : 'hover:border-neutral-300'
+                      ? 'border-[#C9A227] ring-1 ring-[#C9A227]'
+                      : 'hover:border-[var(--border-strong)]'
                   }`}
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div>
-                      <h2 className="font-display font-bold text-base text-neutral-950">
+                      <h2 className="font-display font-normal text-base text-[var(--text)]">
                         {r.name}
                       </h2>
-                      <p className="text-xs italic text-neutral-500">{r.botanicalName}</p>
+                      <p className="text-xs italic text-[var(--text-subtle)]">{r.botanicalName}</p>
                     </div>
                     <span
                       className={`text-[11px] font-mono px-2 py-0.5 rounded border shrink-0 ${evidenceBadgeStyle(
@@ -196,9 +196,9 @@ export default function NaturalRemedies() {
                   </div>
 
                   <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                    <span className="text-neutral-600">{r.category}</span>
+                    <span className="text-[var(--text-muted)]">{r.category}</span>
                     {flagged.length > 0 && (
-                      <span className="font-mono text-[11px] bg-red-50 text-red-700 border border-red-200 px-2 py-0.5 rounded">
+                      <span className="font-mono text-[11px] bg-[var(--danger-soft)] text-[var(--danger)] border border-[rgba(var(--danger-rgb),0.28)] px-2 py-0.5 rounded">
                         {flagged.length} interaction{flagged.length > 1 ? 's' : ''} flagged
                       </span>
                     )}
@@ -220,18 +220,18 @@ export default function NaturalRemedies() {
                 transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
                 className="field-card p-5 sm:p-6 space-y-5"
               >
-              <div className="pb-4 border-b border-neutral-200 flex flex-wrap items-start justify-between gap-3">
+              <div className="pb-4 border-b border-[var(--border)] flex flex-wrap items-start justify-between gap-3">
                 <div>
                   <div className="flex items-center gap-2">
-                    <Leaf className="w-4 h-4 text-emerald-700" />
-                    <span className="text-xs font-mono text-neutral-500">
+                    <Leaf className="w-4 h-4 text-[var(--accent-text)]" />
+                    <span className="text-xs font-mono text-[var(--text-subtle)]">
                       {activeRemedy.category}
                     </span>
                   </div>
-                  <h2 className="font-display font-bold text-2xl text-neutral-950 mt-1">
+                  <h2 className="font-display font-normal text-2xl text-[var(--text)] mt-1">
                     {activeRemedy.name}
                   </h2>
-                  <p className="text-xs italic text-neutral-600">{activeRemedy.botanicalName}</p>
+                  <p className="text-xs italic text-[var(--text-muted)]">{activeRemedy.botanicalName}</p>
                 </div>
 
                 <span
@@ -247,14 +247,14 @@ export default function NaturalRemedies() {
                 <div
                   className={`p-4 rounded-md border text-xs space-y-2 ${
                     activeInteractions.length > 0
-                      ? 'bg-red-50 border-red-200 text-red-900'
-                      : 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                      ? 'bg-[var(--danger-soft)] border-[rgba(var(--danger-rgb),0.28)] text-[var(--danger)]'
+                      : 'bg-[var(--accent-soft)] border-[rgba(var(--accent-rgb),0.28)] text-[var(--accent-hover)] dark:text-[#34D399]'
                   }`}
                 >
                   {activeInteractions.length > 0 ? (
                     <>
                       <div className="font-semibold flex items-center gap-1.5">
-                        <AlertTriangle className="w-4 h-4 text-red-700" />
+                        <AlertTriangle className="w-4 h-4 text-[var(--danger)]" />
                         <span>Interaction alert with your selected medications</span>
                       </div>
                       <ul className="space-y-1.5 pl-5 list-disc">
@@ -270,7 +270,7 @@ export default function NaturalRemedies() {
                     </>
                   ) : (
                     <div className="flex items-center gap-2">
-                      <ShieldCheck className="w-4 h-4 text-emerald-700 shrink-0" />
+                      <ShieldCheck className="w-4 h-4 text-[var(--accent-text)] shrink-0" />
                       <span>
                         No listed interactions found between {activeRemedy.name} and your{' '}
                         {selectedMeds.length} selected medication(s). Still confirm with a
@@ -283,10 +283,10 @@ export default function NaturalRemedies() {
 
               <div className="grid sm:grid-cols-2 gap-4 text-sm">
                 <div>
-                  <h3 className="text-xs font-mono uppercase tracking-wide text-neutral-500 mb-1.5">
-                    Supported uses
+                  <h3 className="text-xs font-mono uppercase tracking-wide text-[var(--text-subtle)] mb-1.5">
+                    {t('remedies_supported_uses')}
                   </h3>
-                  <ul className="space-y-1 text-neutral-800 text-xs sm:text-sm list-disc pl-4">
+                  <ul className="space-y-1 text-[var(--text)] text-xs sm:text-sm list-disc pl-4">
                     {activeRemedy.supportedConditions.map((c) => (
                       <li key={c}>{c}</li>
                     ))}
@@ -294,36 +294,36 @@ export default function NaturalRemedies() {
                 </div>
 
                 <div>
-                  <h3 className="text-xs font-mono uppercase tracking-wide text-neutral-500 mb-1.5">
-                    Key active compounds
+                  <h3 className="text-xs font-mono uppercase tracking-wide text-[var(--text-subtle)] mb-1.5">
+                    {t('remedies_active_compounds')}
                   </h3>
-                  <p className="text-xs sm:text-sm text-neutral-800">
+                  <p className="text-xs sm:text-sm text-[var(--text)]">
                     {activeRemedy.activeCompounds}
                   </p>
                 </div>
               </div>
 
-              <div className="bg-neutral-50 border border-neutral-200 rounded-md p-4 space-y-1.5">
-                <h3 className="text-xs font-mono uppercase tracking-wide text-neutral-600">
-                  Safe preparation & usage
+              <div className="bg-[var(--surface-muted)] border border-[var(--border)] rounded-md p-4 space-y-1.5">
+                <h3 className="text-xs font-mono uppercase tracking-wide text-[var(--text-muted)]">
+                  {t('remedies_safe_prep')}
                 </h3>
-                <p className="text-sm text-neutral-900 leading-relaxed max-w-prose">
+                <p className="text-sm text-[var(--text)] leading-relaxed max-w-prose">
                   {activeRemedy.preparation}
                 </p>
               </div>
 
               <div className="space-y-2">
-                <h3 className="text-xs font-mono uppercase tracking-wide text-neutral-500">
-                  Safety warnings & contraindications
+                <h3 className="text-xs font-mono uppercase tracking-wide text-[var(--text-subtle)]">
+                  {t('remedies_safety_warnings')}
                 </h3>
-                <p className="text-sm text-neutral-800 leading-relaxed max-w-prose">
+                <p className="text-sm text-[var(--text)] leading-relaxed max-w-prose">
                   {activeRemedy.safetyWarnings}
                 </p>
                 <div className="flex flex-wrap gap-1.5 pt-1">
                   {activeRemedy.contraindications.map((c) => (
                     <span
                       key={c}
-                      className="text-xs bg-amber-50 text-amber-900 border border-amber-200 px-2.5 py-1 rounded"
+                      className="text-xs bg-[var(--warning-soft)] text-[var(--warning)] border border-[rgba(var(--warning-rgb),0.28)] px-2.5 py-1 rounded"
                     >
                       Avoid / caution: {c}
                     </span>
@@ -333,23 +333,23 @@ export default function NaturalRemedies() {
 
               {activeRemedy.drugInteractions.length > 0 && (
                 <div className="space-y-2">
-                  <h3 className="text-xs font-mono uppercase tracking-wide text-neutral-500">
-                    Known drug interactions
+                  <h3 className="text-xs font-mono uppercase tracking-wide text-[var(--text-subtle)]">
+                    {t('remedies_drug_interactions')}
                   </h3>
-                  <div className="border border-neutral-200 rounded-md divide-y divide-neutral-200 text-xs">
+                  <div className="border border-[var(--border)] rounded-md divide-y divide-[var(--border)] text-xs">
                     {activeRemedy.drugInteractions.map((d) => (
                       <div key={d.medication} className="p-3 flex items-start justify-between gap-3">
                         <div>
-                          <span className="font-semibold text-neutral-950">{d.medication}</span>
-                          <p className="text-neutral-600 mt-0.5">{d.detail}</p>
+                          <span className="font-semibold text-[var(--text)]">{d.medication}</span>
+                          <p className="text-[var(--text-muted)] mt-0.5">{d.detail}</p>
                         </div>
                         <span
                           className={`font-mono px-2 py-0.5 rounded shrink-0 ${
                             d.severity === 'High'
-                              ? 'bg-red-50 text-red-700 border border-red-200'
+                              ? 'bg-[var(--danger-soft)] text-[var(--danger)] border border-[rgba(var(--danger-rgb),0.28)]'
                               : d.severity === 'Moderate'
-                              ? 'bg-amber-50 text-amber-800 border border-amber-200'
-                              : 'bg-neutral-100 text-neutral-700'
+                              ? 'bg-[var(--warning-soft)] text-[var(--warning)] border border-[rgba(var(--warning-rgb),0.28)]'
+                              : 'bg-[var(--surface-muted)] text-[var(--text-muted)]'
                           }`}
                         >
                           {d.severity}
@@ -360,10 +360,10 @@ export default function NaturalRemedies() {
                 </div>
               )}
 
-              <div className="pt-3 border-t border-neutral-200 flex flex-wrap items-center justify-between gap-3">
-                <span className="text-xs text-neutral-500 flex items-center gap-1.5">
+              <div className="pt-3 border-t border-[var(--border)] flex flex-wrap items-center justify-between gap-3">
+                <span className="text-xs text-[var(--text-subtle)] flex items-center gap-1.5">
                   <Info className="w-3.5 h-3.5" />
-                  <span>Informational reference only; never delay urgent clinical care.</span>
+                  <span>{t('remedies_disclaimer')}</span>
                 </span>
                 <button
                   type="button"
@@ -371,7 +371,7 @@ export default function NaturalRemedies() {
                   className="btn-primary text-xs min-h-[40px]"
                 >
                   <Stethoscope className="w-4 h-4" />
-                  <span>Ask AI Doctor about {activeRemedy.name}</span>
+                  <span>{t('remedies_ask_doctor')} {activeRemedy.name}</span>
                 </button>
               </div>
               </motion.div>

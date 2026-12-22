@@ -10,6 +10,7 @@ import {
   Database,
   AlertTriangle,
   Sliders,
+  Megaphone,
 } from 'lucide-react'
 import { simulateSeird } from '../lib/seirdEngine.ts'
 import { useAuth } from '../lib/AuthContext.jsx'
@@ -26,7 +27,7 @@ const DISTRICT_PRESETS = [
 ]
 
 export default function PredictivePortal() {
-  const { user, isAdmin, profile } = useAuth()
+  const { user, isAdmin, canAccessPredictor, profile } = useAuth()
   const navigate = useNavigate()
   const [cloudRuns, setCloudRuns] = useState([])
   const [runsLoading, setRunsLoading] = useState(true)
@@ -38,7 +39,7 @@ export default function PredictivePortal() {
 
   useEffect(() => {
     let active = true
-    if (!user?.uid || !isAdmin) {
+    if (!user?.uid || !canAccessPredictor) {
       setCloudRuns([])
       setRunsLoading(false)
       return () => {
@@ -46,7 +47,7 @@ export default function PredictivePortal() {
       }
     }
     setRunsLoading(true)
-    getUserSimulationRuns(user.uid, true)
+    getUserSimulationRuns(user.uid, isAdmin)
       .then((runs) => {
         if (active) setCloudRuns(Array.isArray(runs) ? runs : [])
       })
@@ -59,7 +60,7 @@ export default function PredictivePortal() {
     return () => {
       active = false
     }
-  }, [user?.uid, isAdmin])
+  }, [user?.uid, isAdmin, canAccessPredictor])
 
   const baseline = useMemo(
     () =>
@@ -87,7 +88,7 @@ export default function PredictivePortal() {
     [baseline]
   )
 
-  if (!user || !isAdmin) return null
+  if (!user || !canAccessPredictor) return null
 
   const latestRun = cloudRuns[0] || null
   const activeSuspectedCases = fieldReports.reduce(
@@ -114,10 +115,10 @@ export default function PredictivePortal() {
         <div className="space-y-2">
           <div className="inline-flex items-center gap-2 text-xs font-mono text-[var(--accent)]">
             <ShieldCheck className="w-4 h-4" />
-            <span>Admin Authenticated · Isolated SEIRD Workspace</span>
+            <span>Admin Authenticated · Isolated Forecasting Workspace</span>
           </div>
-          <h1 className="font-display font-bold text-3xl sm:text-4xl tracking-tight text-[var(--text)]">
-            Institutional SEIRD Dashboard
+          <h1 className="font-display font-normal text-3xl sm:text-4xl tracking-tight text-[var(--text)]">
+            Institutional Forecast Dashboard
           </h1>
           <p className="text-sm text-[var(--text-muted)] max-w-prose">
             Dedicated outbreak modeling, district capacity forecasting, and epidemiological field
@@ -129,16 +130,22 @@ export default function PredictivePortal() {
         <div className="flex flex-wrap gap-2.5 shrink-0">
           <Link to="/institutional/simulate" className="btn-primary text-xs">
             <Activity className="w-4 h-4" />
-            <span>Launch SEIRD Simulator</span>
+            <span>Launch Forecast Simulator</span>
+          </Link>
+          <Link to="/institutional/publish" className="btn-secondary text-xs">
+            <Megaphone className="w-4 h-4 text-[var(--accent-text)]" />
+            <span>Publish Alerts &amp; Articles</span>
           </Link>
           <Link to="/institutional/map" className="btn-secondary text-xs">
-            <Compass className="w-4 h-4 text-[var(--accent)]" />
+            <Compass className="w-4 h-4 text-[var(--accent-text)]" />
             <span>Spatial Map</span>
           </Link>
-          <Link to="/admin" className="btn-secondary text-xs">
-            <Sliders className="w-4 h-4 text-[var(--accent)]" />
-            <span>Admin Console</span>
-          </Link>
+          {isAdmin && (
+            <Link to="/admin" className="btn-secondary text-xs">
+              <Sliders className="w-4 h-4 text-[var(--accent-text)]" />
+              <span>Admin Console</span>
+            </Link>
+          )}
         </div>
       </section>
 
@@ -146,7 +153,7 @@ export default function PredictivePortal() {
       <section className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="health-card p-5 space-y-1">
           <span className="text-xs font-mono text-[var(--text-subtle)] block">Saved Cloud Runs</span>
-          <span className="font-display font-bold text-2xl text-[var(--text)] tabular-nums">
+          <span className="font-display font-normal text-2xl text-[var(--text)] tabular-nums">
             {runsLoading ? '—' : cloudRuns.length}
           </span>
           <span className="text-xs text-[var(--text-muted)] block">Firestore isolated archive</span>
@@ -154,7 +161,7 @@ export default function PredictivePortal() {
 
         <div className="health-card p-5 space-y-1">
           <span className="text-xs font-mono text-[var(--text-subtle)] block">Field Incident Logs</span>
-          <span className="font-display font-bold text-2xl text-[var(--accent)] tabular-nums">
+          <span className="font-display font-normal text-2xl text-[var(--accent)] tabular-nums">
             {fieldReports.length}
           </span>
           <span className="text-xs text-[var(--text-muted)] tabular-nums block">
@@ -164,32 +171,32 @@ export default function PredictivePortal() {
 
         <div className="health-card p-5 space-y-1">
           <span className="text-xs font-mono text-[var(--text-subtle)] block">Latest Modeled R₀</span>
-          <span className="font-display font-bold text-2xl text-[var(--text)] tabular-nums">
+          <span className="font-display font-normal text-2xl text-[var(--text)] tabular-nums">
             {latestRun?.r0 ? Number(latestRun.r0).toFixed(2) : baseline.r0.toFixed(2)}
           </span>
           <span className="text-xs text-[var(--text-muted)] truncate block">
-            {latestRun ? `${latestRun.disease} · ${latestRun.location}` : 'Reference SEIRD baseline'}
+            {latestRun ? `${latestRun.disease} · ${latestRun.location}` : 'Reference forecast baseline'}
           </span>
         </div>
 
         <div className="health-card p-5 space-y-1">
           <span className="text-xs font-mono text-[var(--text-subtle)] block">Latest Peak Active</span>
-          <span className="font-display font-bold text-2xl text-[var(--danger)] tabular-nums">
+          <span className="font-display font-normal text-2xl text-[var(--danger)] tabular-nums">
             {latestRun?.peak_infected
               ? Number(latestRun.peak_infected).toLocaleString()
               : Math.round(baseline.peakInfected).toLocaleString()}
           </span>
-          <span className="text-xs text-[var(--text-muted)] block">RK4 compartmental solver</span>
+          <span className="text-xs text-[var(--text-muted)] block">Adaptive predictive model</span>
         </div>
       </section>
 
-      {/* Main Split: SEIRD Baseline Curve + Isolated Field Reports */}
+      {/* Main Split: Forecast Baseline Curve + Isolated Field Reports */}
       <section className="grid lg:grid-cols-12 gap-6 items-start">
         <div className="lg:col-span-7 health-card p-6 space-y-4">
           <div className="flex items-center justify-between pb-3 border-b border-[var(--border)]">
             <div>
-              <h2 className="font-display font-bold text-base text-[var(--text)]">
-                Reference SEIRD Compartmental Trajectory
+              <h2 className="font-display font-normal text-base text-[var(--text)]">
+                Reference Outbreak Forecast Trajectory
               </h2>
               <p className="text-xs text-[var(--text-muted)]">
                 N = 10,000 · 120-day Susceptible-Exposed-Infected-Recovered baseline
@@ -207,7 +214,7 @@ export default function PredictivePortal() {
               <Tooltip />
               <Line type="monotone" dataKey="infected" name="Infected" stroke="#B91C1C" strokeWidth={2} dot={false} />
               <Line type="monotone" dataKey="exposed" name="Exposed" stroke="#B45309" strokeWidth={1.75} dot={false} />
-              <Line type="monotone" dataKey="recovered" name="Recovered" stroke="#047857" strokeWidth={2} dot={false} />
+              <Line type="monotone" dataKey="recovered" name="Recovered" stroke="#83660A" strokeWidth={2} dot={false} />
             </LineChart>
           </ResponsiveContainer>
         </div>
@@ -216,7 +223,7 @@ export default function PredictivePortal() {
           <div className="flex items-center justify-between pb-3 border-b border-[var(--border)]">
             <div className="flex items-center gap-2">
               <AlertTriangle className="w-4 h-4 text-[var(--warning)]" />
-              <h2 className="font-display font-bold text-base text-[var(--text)]">
+              <h2 className="font-display font-normal text-base text-[var(--text)]">
                 Isolated Field Incidents
               </h2>
             </div>
@@ -230,7 +237,7 @@ export default function PredictivePortal() {
               No institutional field incidents logged yet.
             </p>
           ) : (
-            <div className="divide-y divide-[var(--border)] border border-[var(--border)] rounded-xl bg-[var(--bg)]">
+            <div className="divide-y divide-[var(--border)] border border-[var(--border)] rounded bg-[var(--bg)]">
               {fieldReports.slice(0, 4).map((rep) => (
                 <div key={rep.id} className="p-3.5 space-y-1 text-xs">
                   <div className="flex items-center justify-between gap-2">
@@ -256,8 +263,8 @@ export default function PredictivePortal() {
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <Database className="w-4 h-4 text-[var(--accent)]" />
-            <h2 className="font-display font-bold text-lg text-[var(--text)]">
-              Recent Institutional SEIRD Runs
+            <h2 className="font-display font-normal text-lg text-[var(--text)]">
+              Recent Institutional Forecast Runs
             </h2>
           </div>
           <Link to="/institutional/history" className="text-xs font-medium text-[var(--accent)] hover:underline inline-flex items-center gap-1">
@@ -269,14 +276,14 @@ export default function PredictivePortal() {
         {runsLoading ? (
           <p className="text-xs font-mono text-[var(--text-muted)] py-4">Loading institutional simulation archive…</p>
         ) : cloudRuns.length === 0 ? (
-          <div className="p-6 rounded-xl bg-[var(--bg)] border border-[var(--border)] text-center space-y-2">
-            <p className="text-sm text-[var(--text-muted)]">No saved cloud SEIRD runs yet.</p>
+          <div className="p-6 rounded bg-[var(--bg)] border border-[var(--border)] text-center space-y-2">
+            <p className="text-sm text-[var(--text-muted)]">No saved cloud forecast runs yet.</p>
             <Link to="/institutional/simulate" className="btn-primary text-xs inline-flex">
               Run your first simulation
             </Link>
           </div>
         ) : (
-          <div className="divide-y divide-[var(--border)] border border-[var(--border)] rounded-xl overflow-hidden">
+          <div className="divide-y divide-[var(--border)] border border-[var(--border)] rounded overflow-hidden">
             {cloudRuns.slice(0, 5).map((run) => (
               <Link
                 key={run.id}
@@ -306,11 +313,11 @@ export default function PredictivePortal() {
       <section className="health-card p-6 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h2 className="font-display font-bold text-lg text-[var(--text)]">
+            <h2 className="font-display font-normal text-lg text-[var(--text)]">
               Quick-launch Zambian district models
             </h2>
             <p className="text-xs text-[var(--text-muted)]">
-              Preload population and area parameters into the SEIRD simulator and SitRep generator.
+              Preload population and area parameters into the outbreak simulator and SitRep generator.
             </p>
           </div>
           <span className="text-xs font-mono text-[var(--text-subtle)]">
@@ -324,7 +331,7 @@ export default function PredictivePortal() {
               key={preset.district}
               type="button"
               onClick={() => launchDistrictPreset(preset)}
-              className="p-4 rounded-xl border border-[var(--border)] bg-[var(--bg)] hover:border-[var(--accent)] hover:bg-[var(--accent-soft)] transition-colors text-left space-y-1 min-h-[44px]"
+              className="p-4 rounded border border-[var(--border)] bg-[var(--bg)] hover:border-[var(--accent)] hover:bg-[var(--accent-soft)] transition-colors text-left space-y-1 min-h-[44px]"
             >
               <div className="flex items-center justify-between gap-2">
                 <span className="font-display font-semibold text-sm text-[var(--text)]">
@@ -346,16 +353,16 @@ export default function PredictivePortal() {
       {/* Core Module Links */}
       <section className="grid md:grid-cols-3 gap-4">
         <Link to="/institutional/simulate" className="health-card p-5 space-y-1.5" data-interactive="true">
-          <div className="flex items-center gap-2 font-display font-bold text-sm text-[var(--text)]">
+          <div className="flex items-center gap-2 font-display font-normal text-sm text-[var(--text)]">
             <Activity className="w-4 h-4 text-[var(--accent)]" />
-            <span>SEIRD Simulator &amp; SitRep PDF</span>
+            <span>Outbreak Simulator &amp; SitRep PDF</span>
           </div>
           <p className="text-xs text-[var(--text-muted)]">
             Run RK4/Euler projections, compare districts, and export Situation Report PDFs.
           </p>
         </Link>
         <Link to="/institutional/map" className="health-card p-5 space-y-1.5" data-interactive="true">
-          <div className="flex items-center gap-2 font-display font-bold text-sm text-[var(--text)]">
+          <div className="flex items-center gap-2 font-display font-normal text-sm text-[var(--text)]">
             <Compass className="w-4 h-4 text-[var(--accent)]" />
             <span>Spatial Perimeter Calibrator</span>
           </div>
@@ -364,7 +371,7 @@ export default function PredictivePortal() {
           </p>
         </Link>
         <Link to="/institutional/history" className="health-card p-5 space-y-1.5" data-interactive="true">
-          <div className="flex items-center gap-2 font-display font-bold text-sm text-[var(--text)]">
+          <div className="flex items-center gap-2 font-display font-normal text-sm text-[var(--text)]">
             <FileText className="w-4 h-4 text-[var(--accent)]" />
             <span>Institutional Run Archive</span>
           </div>

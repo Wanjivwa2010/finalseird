@@ -25,10 +25,10 @@ const PLANS = [
     tag: 'Officials & Researchers',
     monthlyZMW: 350,
     annualZMW: 3500,
-    blurb: 'SEIRD trajectory graphs, CSV exports, and multi-turn epidemiology assistance (official roles).',
+    blurb: 'Outbreak trajectory graphs, CSV exports, and multi-turn epidemiology assistance (official roles).',
     features: [
-      'Full E-Health + institutional SEIRD modeling tools',
-      'CSV export of daily SEIRD compartment time series',
+      'Full E-Health + adaptive outbreak forecasting tools',
+      'CSV export of daily outbreak forecast time series',
       'Interactive trajectory and R_eff(t) charts',
       'Multi-turn epidemiology and policy assistant',
     ],
@@ -50,9 +50,9 @@ const PLANS = [
 ]
 
 export default function Subscribe() {
-  const { isSubscribed, profile, isAdmin } = useAuth()
+  const { isSubscribed, profile, isAdmin, canAccessPredictor } = useAuth()
   const [billingOpen, setBillingOpen] = useState(false)
-  const [checkoutPlan, setCheckoutPlan] = useState(isAdmin ? 'pro' : 'individual_plus')
+  const [checkoutPlan, setCheckoutPlan] = useState(canAccessPredictor ? 'pro' : 'individual_plus')
   const [cycle, setCycle] = useState('annual')
 
   function openCheckout(planId) {
@@ -66,14 +66,14 @@ export default function Subscribe() {
         isOpen={billingOpen}
         onClose={() => setBillingOpen(false)}
         defaultPlan={checkoutPlan}
-        featureContext={isAdmin ? 'Pro modeling features' : 'Individual Plus features'}
+        featureContext={canAccessPredictor ? 'Pro forecasting features' : 'Individual Plus features'}
       />
 
       <div className="mb-10">
-        <h1 className="font-display font-bold text-3xl sm:text-4xl tracking-tight text-neutral-950">
+        <h1 className="font-display font-normal text-3xl sm:text-4xl tracking-tight text-[var(--text)]">
           Sentinel membership
         </h1>
-        <p className="text-neutral-600 text-sm max-w-prose mt-2">
+        <p className="text-[var(--text-muted)] text-sm max-w-prose mt-2">
           Core E-Health care is free for individuals. Upgrade to Individual Plus for priority
           family support, or choose a Pro/District plan for verified health officials, NGOs, and
           researchers.
@@ -81,14 +81,14 @@ export default function Subscribe() {
       </div>
 
       {isSubscribed ? (
-        <div className="field-card p-8 bg-emerald-50/60 border-emerald-200">
+        <div className="field-card p-8 bg-[var(--accent-soft)] border-[rgba(var(--accent-rgb),0.28)]">
           <div className="flex items-start gap-3">
-            <CheckCircle className="w-5 h-5 text-emerald-700 shrink-0 mt-0.5" />
+            <CheckCircle className="w-5 h-5 text-[var(--accent-text)] shrink-0 mt-0.5" />
             <div>
-              <h2 className="font-display font-bold text-xl text-neutral-950">
+              <h2 className="font-display font-normal text-xl text-[var(--text)]">
                 Active Sentinel license
               </h2>
-              <p className="text-neutral-700 text-sm mt-1">
+              <p className="text-[var(--text-muted)] text-sm mt-1">
                 Your membership is active through{' '}
                 <span className="font-mono font-semibold tabular-nums">
                   {profile?.subscription_expiry
@@ -104,10 +104,10 @@ export default function Subscribe() {
                 <Link to="/services" className="btn-secondary text-xs">
                   E-Health services
                 </Link>
-                {isAdmin && (
+                {(canAccessPredictor || isAdmin) && (
                   <>
                     <Link to="/institutional/simulate" className="btn-secondary text-xs">
-                      Open simulator
+                      Open forecast simulator
                     </Link>
                     <Link to="/institutional/history" className="btn-secondary text-xs">
                       View saved runs
@@ -121,12 +121,12 @@ export default function Subscribe() {
       ) : (
         <>
           <div className="flex justify-start mb-6">
-            <div className="inline-flex rounded-md border border-neutral-200 bg-white p-1 text-xs font-mono">
+            <div className="inline-flex rounded-md border border-[var(--border)] bg-[var(--surface)] p-1 text-xs font-mono">
               <button
                 type="button"
                 onClick={() => setCycle('monthly')}
                 className={`px-3 py-1.5 rounded transition-colors ${
-                  cycle === 'monthly' ? 'bg-emerald-700 text-white font-semibold' : 'text-neutral-600 hover:text-neutral-950'
+                  cycle === 'monthly' ? 'bg-[#1F3D2B] dark:bg-[#C9A227] text-[#EDE6DB] dark:text-[#132319] font-semibold' : 'text-[var(--text-muted)] hover:text-[var(--text)]'
                 }`}
               >
                 Monthly
@@ -135,7 +135,7 @@ export default function Subscribe() {
                 type="button"
                 onClick={() => setCycle('annual')}
                 className={`px-3 py-1.5 rounded transition-colors ${
-                  cycle === 'annual' ? 'bg-emerald-700 text-white font-semibold' : 'text-neutral-600 hover:text-neutral-950'
+                  cycle === 'annual' ? 'bg-[#1F3D2B] dark:bg-[#C9A227] text-[#EDE6DB] dark:text-[#132319] font-semibold' : 'text-[var(--text-muted)] hover:text-[var(--text)]'
                 }`}
               >
                 Annual (2 months free)
@@ -147,28 +147,28 @@ export default function Subscribe() {
             {PLANS.map((plan) => (
               <div key={plan.id} className="field-card p-6 flex flex-col">
                 <div className="flex items-center justify-between gap-2 mb-3">
-                  <span className="text-xs font-mono font-semibold text-neutral-950">
+                  <span className="text-xs font-mono font-semibold text-[var(--text)]">
                     {plan.name}
                   </span>
-                  <span className="text-[11px] bg-neutral-100 text-neutral-700 px-2 py-0.5 rounded font-mono shrink-0">
+                  <span className="text-[11px] bg-[var(--surface-muted)] text-[var(--text-muted)] px-2 py-0.5 rounded font-mono shrink-0">
                     {plan.tag}
                   </span>
                 </div>
 
                 <div className="flex items-baseline gap-1 mb-2 tabular-nums">
-                  <span className="font-display font-bold text-3xl text-neutral-950">
+                  <span className="font-display font-normal text-3xl text-[var(--text)]">
                     K{(cycle === 'annual' ? plan.annualZMW : plan.monthlyZMW).toLocaleString()}
                   </span>
-                  <span className="text-neutral-500 font-mono text-xs">
+                  <span className="text-[var(--text-subtle)] font-mono text-xs">
                     / {cycle === 'annual' ? 'year' : 'mo'}
                   </span>
                 </div>
-                <p className="text-xs text-neutral-600 mb-5">{plan.blurb}</p>
+                <p className="text-xs text-[var(--text-muted)] mb-5">{plan.blurb}</p>
 
                 <div className="space-y-2.5 mb-6 flex-1">
                   {plan.features.map((feature) => (
-                    <div key={feature} className="flex items-start gap-2 text-xs text-neutral-800">
-                      <Check className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5" />
+                    <div key={feature} className="flex items-start gap-2 text-xs text-[var(--text)]">
+                      <Check className="w-4 h-4 text-[var(--accent-text)] shrink-0 mt-0.5" />
                       <span>{feature}</span>
                     </div>
                   ))}
@@ -188,15 +188,20 @@ export default function Subscribe() {
             ))}
           </div>
 
-          <div className="mt-8 pt-6 border-t border-neutral-200 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <p className="text-xs text-neutral-600 leading-relaxed max-w-prose">
-              Note: Predictive SEIRD modeling plans require a verified Health Official, NGO, or
+          <div className="mt-8 pt-6 border-t border-[var(--border)] flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <p className="text-xs text-[var(--text-muted)] leading-relaxed max-w-prose">
+              Note: Adaptive outbreak forecasting plans require a verified Health Official, NGO, or
               Researcher account role. Mobile money payments and license keys are supported.
             </p>
-            <Link to="/redeem" className="btn-secondary text-xs shrink-0">
-              <KeyRound className="w-4 h-4" />
-              <span>Redeem license key</span>
-            </Link>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <Link to={`/subscribe/pay?plan=${checkoutPlan}&cycle=${cycle}`} className="btn-secondary text-xs">
+                <span>Manual MoMo receipt</span>
+              </Link>
+              <Link to="/redeem" className="btn-secondary text-xs">
+                <KeyRound className="w-4 h-4" />
+                <span>Redeem license key</span>
+              </Link>
+            </div>
           </div>
         </>
       )}

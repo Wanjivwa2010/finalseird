@@ -3,12 +3,12 @@ import { Check, X } from 'lucide-react'
 import { validatePasswordStrength } from '../lib/security.js'
 
 const SCORE_COLORS = [
-  'bg-neutral-200',
+  'bg-[var(--border)]',
   'bg-red-600',
   'bg-amber-600',
   'bg-amber-500',
-  'bg-emerald-600',
-  'bg-emerald-700',
+  'bg-[#C9A227]',
+  'bg-[#1F3D2B] dark:bg-[#C9A227]',
 ]
 
 export function PasswordStrengthMeter({ password, email = '' }) {
@@ -35,7 +35,7 @@ export function PasswordStrengthMeter({ password, email = '' }) {
           <div
             key={step}
             className={`h-1.5 rounded-full transition-colors ${
-              score >= step ? SCORE_COLORS[score] : 'bg-neutral-200'
+              score >= step ? SCORE_COLORS[score] : 'bg-[var(--border)]'
             }`}
           />
         ))}
@@ -45,7 +45,7 @@ export function PasswordStrengthMeter({ password, email = '' }) {
           <div
             key={r.text}
             className={`flex items-center gap-1 ${
-              r.ok ? 'text-emerald-700 font-medium' : 'text-[var(--text-subtle)]'
+              r.ok ? 'text-[var(--accent-text)] font-medium' : 'text-[var(--text-subtle)]'
             }`}
           >
             {r.ok ? <Check className="w-3 h-3 shrink-0" /> : <X className="w-3 h-3 shrink-0" />}

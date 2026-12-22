@@ -10,17 +10,19 @@ import {
   reviewFacilityVerificationRequest,
   getAllStaffApplications,
   reviewStaffApplication,
+  getAllPilotRequests,
+  updatePilotRequestStatus,
 } from '../lib/firestoreDb.js'
 import { db, collection, getDocs, updateDoc, doc } from '../lib/firebase.js'
 import { useAuth } from '../lib/AuthContext.jsx'
-import { KeyRound, Clock, Plus, Users, CheckCircle, ShieldCheck, Building2 } from 'lucide-react'
+import { KeyRound, Clock, Plus, Users, CheckCircle, ShieldCheck, Building2, ClipboardList } from 'lucide-react'
 
 function Section({ title, icon: Icon, children }) {
   return (
     <section className="mb-10">
       <div className="flex items-center gap-2 mb-3">
-        {Icon && <Icon className="w-4 h-4 text-emerald-700" />}
-        <h2 className="font-display font-bold text-lg text-neutral-950">{title}</h2>
+        {Icon && <Icon className="w-4 h-4 text-[var(--accent-text)]" />}
+        <h2 className="font-display font-normal text-lg text-[var(--text)]">{title}</h2>
       </div>
       {children}
     </section>
@@ -42,6 +44,7 @@ export default function AdminConsole() {
   const [profiles, setProfiles] = useState(null)
   const [facilityRequests, setFacilityRequests] = useState(null)
   const [staffApplications, setStaffApplications] = useState(null)
+  const [pilotRequests, setPilotRequests] = useState(null)
   const [note, setNote] = useState('')
   const [durationDays, setDurationDays] = useState(365)
   const [creating, setCreating] = useState(false)
@@ -50,18 +53,20 @@ export default function AdminConsole() {
   const loadAll = async () => {
     try {
       setError('')
-      const [allKeys, allThreads, allProfiles, allVerifications, allStaffApps] = await Promise.all([
+      const [allKeys, allThreads, allProfiles, allVerifications, allStaffApps, allPilots] = await Promise.all([
         getProductKeys(),
         getSupportThreads(null, true),
         getAllProfiles(),
         getAllFacilityVerificationRequests(),
         getAllStaffApplications(),
+        getAllPilotRequests(),
       ])
       setKeys(allKeys)
       setThreads(allThreads)
       setProfiles(allProfiles)
       setFacilityRequests(allVerifications)
       setStaffApplications(allStaffApps)
+      setPilotRequests(allPilots)
 
       const paySnap = await getDocs(collection(db, 'mock_payments'))
       setPayments(paySnap.docs.map((d) => ({ id: d.id, ...d.data() })))
@@ -170,35 +175,126 @@ export default function AdminConsole() {
     }
   }
 
+  const handleUpdatePilotStatus = async (requestId, status) => {
+    if (!user?.uid) return
+    try {
+      setError('')
+      await updatePilotRequestStatus(requestId, user.uid, status)
+      await loadAll()
+    } catch (err) {
+      setError(err.message || 'Failed to update pilot request status')
+    }
+  }
+
   return (
     <div className="max-w-5xl mx-auto px-4 sm:px-6 py-10">
       <div className="mb-8 flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="font-display font-bold text-2xl sm:text-3xl tracking-tight text-neutral-950">
+          <h1 className="font-display font-normal text-2xl sm:text-3xl tracking-tight text-[var(--text)]">
             Admin &amp; verification console
           </h1>
-          <p className="text-sm text-neutral-600 mt-1">
+          <p className="text-sm text-[var(--text-muted)] mt-1">
             Approve facility verification requests, verify staff accounts, manage roles, license keys, and support tickets.
           </p>
         </div>
-        <Link to="/institutional" className="btn-primary text-xs shrink-0">
-          Open Institutional Dashboard
-        </Link>
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <Link to="/institutional/publish" className="btn-secondary !min-h-[44px] text-xs">
+            Publish Alerts &amp; Articles
+          </Link>
+          <Link to="/institutional" className="btn-primary !min-h-[44px] text-xs">
+            Open Institutional Dashboard
+          </Link>
+        </div>
       </div>
 
       {error && (
-        <div className="mb-6 p-3 bg-red-50 border border-red-200 rounded-md text-xs text-red-700" role="alert">
+        <div className="mb-6 p-3 bg-[var(--danger-soft)] border border-[rgba(var(--danger-rgb),0.28)] rounded-md text-xs text-[var(--danger)]" role="alert">
           {error}
         </div>
       )}
 
+      <Section title="NGO &amp; health-office pilot requests" icon={ClipboardList}>
+        {pilotRequests === null ? (
+          <p className="text-xs font-mono text-[var(--text-muted)]">Loading pilot requests…</p>
+        ) : pilotRequests.length === 0 ? (
+          <p className="text-xs text-[var(--text-muted)]">No pilot requests submitted yet.</p>
+        ) : (
+          <div className="field-card divide-y divide-[var(--border)] overflow-x-auto">
+            {pilotRequests.map((req) => (
+              <div
+                key={req.id}
+                className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 p-4 text-xs"
+              >
+                <div className="space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-semibold text-[var(--text)] text-sm">{req.organization_name}</span>
+                    <span className="text-[var(--text-subtle)] font-mono text-[11px]">
+                      · {(req.organization_type || 'ngo').replace(/_/g, ' ')}
+                    </span>
+                    <span
+                      className={`px-2 py-0.5 rounded font-mono text-[10px] uppercase border ${
+                        req.status === 'approved'
+                          ? 'bg-[var(--accent-soft)] text-[var(--accent-hover)] dark:text-[#34D399] border-[rgba(var(--accent-rgb),0.28)]'
+                          : req.status === 'contacted'
+                          ? 'bg-sky-50 text-sky-800 border-sky-200'
+                          : req.status === 'archived'
+                          ? 'bg-[var(--surface-muted)] text-[var(--text-muted)] border-[var(--border)]'
+                          : 'bg-[var(--warning-soft)] text-[var(--warning)] border-[rgba(var(--warning-rgb),0.28)]'
+                      }`}
+                    >
+                      {req.status}
+                    </span>
+                  </div>
+                  <div className="text-[var(--text-muted)]">
+                    Contact: <strong>{req.contact_name}</strong> ({req.work_email})
+                    {req.phone ? ` · ${req.phone}` : ''}
+                  </div>
+                  <div className="font-mono text-[11px] text-[var(--text-muted)]">
+                    {req.province || 'National'}
+                    {req.district ? ` · ${req.district}` : ''}
+                    {req.timeline ? ` · Timeline: ${req.timeline}` : ''}
+                    {req.created_at ? ` · ${new Date(req.created_at).toLocaleDateString()}` : ''}
+                  </div>
+                  {Array.isArray(req.focus_areas) && req.focus_areas.length > 0 && (
+                    <div className="text-[var(--text-muted)]">
+                      Focus: {req.focus_areas.join(', ')}
+                    </div>
+                  )}
+                  {req.message && (
+                    <div className="text-[var(--text-subtle)] italic">&quot;{req.message}&quot;</div>
+                  )}
+                </div>
+
+                <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                  {['pending', 'contacted', 'approved', 'archived'].map((st) => (
+                    <button
+                      key={st}
+                      type="button"
+                      disabled={req.status === st}
+                      onClick={() => handleUpdatePilotStatus(req.id, st)}
+                      className={`!min-h-[34px] px-2.5 py-1 rounded border font-mono text-[11px] capitalize transition-colors ${
+                        req.status === st
+                          ? 'bg-[#1F3D2B] text-white border-[#1F3D2B] dark:bg-[var(--accent)] dark:border-[var(--accent)]'
+                          : 'bg-[var(--surface)] text-[var(--text-muted)] border-[var(--border-strong)] hover:bg-[var(--surface-muted)]'
+                      }`}
+                    >
+                      {st}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </Section>
+
       <Section title="Facility verification approval queue" icon={Building2}>
         {facilityRequests === null ? (
-          <p className="text-xs font-mono text-neutral-600">Loading facility requests…</p>
+          <p className="text-xs font-mono text-[var(--text-muted)]">Loading facility requests…</p>
         ) : facilityRequests.length === 0 ? (
-          <p className="text-xs text-neutral-600">No facility verification requests submitted yet.</p>
+          <p className="text-xs text-[var(--text-muted)]">No facility verification requests submitted yet.</p>
         ) : (
-          <div className="field-card divide-y divide-neutral-200 overflow-x-auto">
+          <div className="field-card divide-y divide-[var(--border)] overflow-x-auto">
             {facilityRequests.map((req) => (
               <div
                 key={req.id}
@@ -206,30 +302,30 @@ export default function AdminConsole() {
               >
                 <div className="space-y-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-semibold text-neutral-950 text-sm">{req.facility_name}</span>
-                    <span className="text-neutral-500">· {req.province} Province</span>
+                    <span className="font-semibold text-[var(--text)] text-sm">{req.facility_name}</span>
+                    <span className="text-[var(--text-subtle)]">· {req.province} Province</span>
                     <span
                       className={`px-2 py-0.5 rounded font-mono text-[11px] uppercase ${
                         req.status === 'approved'
-                          ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                          ? 'bg-[var(--accent-soft)] text-[var(--accent-hover)] dark:text-[#34D399] border border-[rgba(var(--accent-rgb),0.28)]'
                           : req.status === 'rejected'
-                          ? 'bg-red-50 text-red-700 border border-red-200'
-                          : 'bg-amber-50 text-amber-800 border border-amber-200'
+                          ? 'bg-[var(--danger-soft)] text-[var(--danger)] border border-[rgba(var(--danger-rgb),0.28)]'
+                          : 'bg-[var(--warning-soft)] text-[var(--warning)] border border-[rgba(var(--warning-rgb),0.28)]'
                       }`}
                     >
                       {req.status}
                     </span>
                   </div>
-                  <div className="text-neutral-600">
+                  <div className="text-[var(--text-muted)]">
                     Submitted by <strong>{req.staff_name}</strong> ({req.staff_role}
                     {req.organization ? ` · ${req.organization}` : ''}
                     {req.credential_id ? ` · ID: ${req.credential_id}` : ''})
                   </div>
-                  <div className="font-mono text-[11px] text-neutral-600 tabular-nums">
+                  <div className="font-mono text-[11px] text-[var(--text-muted)] tabular-nums">
                     Hours: {req.hours} · Phone: {req.phone || '—'} · Beds: {req.beds || '—'} · 24/7 Emergency:{' '}
                     {req.emergency24h ? 'Yes' : 'No'}
                   </div>
-                  {req.notes && <div className="text-neutral-500">Note: {req.notes}</div>}
+                  {req.notes && <div className="text-[var(--text-subtle)]">Note: {req.notes}</div>}
                 </div>
 
                 <div className="flex items-center gap-2 shrink-0">
@@ -246,7 +342,7 @@ export default function AdminConsole() {
                     <button
                       type="button"
                       onClick={() => handleReviewFacility(req.id, 'rejected')}
-                      className="btn-secondary !min-h-[38px] !py-1.5 !px-3 text-xs !text-red-700"
+                      className="btn-secondary !min-h-[38px] !py-1.5 !px-3 text-xs !text-[var(--danger)]"
                     >
                       Reject
                     </button>
@@ -260,7 +356,7 @@ export default function AdminConsole() {
 
       <Section title="Clinical staff application forms" icon={ShieldCheck}>
         {staffApplications === null || profiles === null ? (
-          <p className="text-xs font-mono text-neutral-600">Loading staff application forms…</p>
+          <p className="text-xs font-mono text-[var(--text-muted)]">Loading staff application forms…</p>
         ) : (
           (() => {
             const apps = Array.isArray(staffApplications) ? staffApplications : []
@@ -285,43 +381,43 @@ export default function AdminConsole() {
               }))
             const combined = [...apps, ...legacyPendingProfiles]
             if (combined.length === 0) {
-              return <p className="text-xs text-neutral-600">No clinical staff application forms submitted yet.</p>
+              return <p className="text-xs text-[var(--text-muted)]">No clinical staff application forms submitted yet.</p>
             }
             return (
-              <div className="field-card divide-y divide-neutral-200 overflow-x-auto">
+              <div className="field-card divide-y divide-[var(--border)] overflow-x-auto">
                 {combined.map((app, idx) => (
                   <div key={app.id || app.applicant_uid || idx} className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 text-xs">
                     <div className="space-y-1">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-semibold text-neutral-950 text-sm">{app.full_name}</span>
-                        <span className="text-neutral-500 font-mono">({app.email || app.applicant_uid})</span>
+                        <span className="font-semibold text-[var(--text)] text-sm">{app.full_name}</span>
+                        <span className="text-[var(--text-subtle)] font-mono">({app.email || app.applicant_uid})</span>
                         <span
                           className={`px-2 py-0.5 rounded font-mono text-[10px] uppercase border ${
                             app.status === 'approved'
-                              ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                              ? 'bg-[var(--accent-soft)] text-[var(--accent-hover)] dark:text-[#34D399] border-[rgba(var(--accent-rgb),0.28)]'
                               : app.status === 'rejected'
-                              ? 'bg-red-50 text-red-700 border-red-200'
-                              : 'bg-amber-50 text-amber-800 border-amber-200'
+                              ? 'bg-[var(--danger-soft)] text-[var(--danger)] border-[rgba(var(--danger-rgb),0.28)]'
+                              : 'bg-[var(--warning-soft)] text-[var(--warning)] border-[rgba(var(--warning-rgb),0.28)]'
                           }`}
                         >
                           {app.status || 'pending'}
                         </span>
                       </div>
-                      <div className="text-neutral-700">
+                      <div className="text-[var(--text-muted)]">
                         Facility: <strong>{app.hospital_name || 'Not provided'}</strong>
                         {app.department ? ` · Dept: ${app.department}` : ''}
                         {app.district ? ` · ${app.district}` : ''}
                         {app.province ? ` · ${app.province} Province` : ''}
                       </div>
-                      <div className="font-mono text-[11px] text-neutral-700">
+                      <div className="font-mono text-[11px] text-[var(--text-muted)]">
                         Cadre: <strong>{app.cadre || 'Clinical Staff'}</strong>
                         {' · '}
-                        Medical License: <strong className="text-emerald-800">{app.medical_license || 'Not specified'}</strong>
+                        Medical License: <strong className="text-[var(--accent-hover)] dark:text-[#34D399]">{app.medical_license || 'Not specified'}</strong>
                         {app.work_phone ? ` · Tel: ${app.work_phone}` : ''}
                         {app.created_at ? ` · Submitted: ${new Date(app.created_at).toLocaleDateString()}` : ''}
                       </div>
                       {app.verification_notes && (
-                        <div className="text-neutral-500 italic text-[11px]">
+                        <div className="text-[var(--text-subtle)] italic text-[11px]">
                           Note: &quot;{app.verification_notes}&quot;
                         </div>
                       )}
@@ -340,7 +436,7 @@ export default function AdminConsole() {
                         <button
                           type="button"
                           onClick={() => handleReviewClinicalStaff(app.id, app.applicant_uid, false)}
-                          className="btn-secondary !min-h-[38px] !py-1.5 !px-3 text-xs !text-red-700"
+                          className="btn-secondary !min-h-[38px] !py-1.5 !px-3 text-xs !text-[var(--danger)]"
                         >
                           Reject
                         </button>
@@ -356,9 +452,9 @@ export default function AdminConsole() {
 
       <Section title="Registered users, roles &amp; verified staff" icon={Users}>
         {profiles === null ? (
-          <p className="text-xs font-mono text-neutral-600">Loading user profiles…</p>
+          <p className="text-xs font-mono text-[var(--text-muted)]">Loading user profiles…</p>
         ) : (
-          <div className="field-card divide-y divide-neutral-200 overflow-x-auto">
+          <div className="field-card divide-y divide-[var(--border)] overflow-x-auto">
             {profiles.map((p) => {
               const isSub =
                 p.subscription_expiry && new Date(p.subscription_expiry) > new Date()
@@ -371,16 +467,16 @@ export default function AdminConsole() {
                   className="flex items-center justify-between gap-4 p-3 text-xs min-w-[820px]"
                 >
                   <div>
-                    <span className="font-semibold text-neutral-950">{p.username}</span>
-                    <span className="text-neutral-500 font-mono ml-2">({p.email || p.id})</span>
+                    <span className="font-semibold text-[var(--text)]">{p.username}</span>
+                    <span className="text-[var(--text-subtle)] font-mono ml-2">({p.email || p.id})</span>
                     {p.organization && (
-                      <span className="text-neutral-600 ml-2">· {p.organization}</span>
+                      <span className="text-[var(--text-muted)] ml-2">· {p.organization}</span>
                     )}
                     {p.credential_id && (
-                      <span className="text-neutral-500 font-mono ml-2">· {p.credential_id}</span>
+                      <span className="text-[var(--text-subtle)] font-mono ml-2">· {p.credential_id}</span>
                     )}
                     {requestsPredictor && !institutionalVerified && (
-                      <span className="ml-2 px-1.5 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-200 font-mono text-[10px]">
+                      <span className="ml-2 px-1.5 py-0.5 rounded bg-[var(--warning-soft)] text-[var(--warning)] border border-[rgba(var(--warning-rgb),0.28)] font-mono text-[10px]">
                         Pending predictor approval
                       </span>
                     )}
@@ -390,13 +486,13 @@ export default function AdminConsole() {
                       value={p.role || 'individual'}
                       onChange={(e) => changeUserRole(p.id, e.target.value)}
                       aria-label={`Role for ${p.username}`}
-                      className="text-[11px] font-mono px-2 py-1 rounded border border-neutral-300 bg-white text-neutral-900"
+                      className="text-[11px] font-mono px-2 py-1 rounded border border-[var(--border-strong)] bg-[var(--surface)] text-[var(--text)]"
                     >
                       <option value="individual">Individual (E-Health only)</option>
                       <option value="clinical_staff">Clinical Staff</option>
-                      <option value="health_official">Health official (SEIRD)</option>
-                      <option value="ngo">NGO (SEIRD)</option>
-                      <option value="researcher">Researcher (SEIRD)</option>
+                      <option value="health_official">Health official (Forecast)</option>
+                      <option value="ngo">NGO (Forecast)</option>
+                      <option value="researcher">Researcher (Forecast)</option>
                     </select>
                     <button
                       type="button"
@@ -404,8 +500,8 @@ export default function AdminConsole() {
                       disabled={Boolean(p.is_admin)}
                       className={`inline-flex items-center gap-1 text-[11px] font-mono px-2.5 py-1 rounded border transition-colors ${
                         institutionalVerified
-                          ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                          : 'bg-amber-50/70 text-amber-900 border-amber-300 hover:bg-amber-100'
+                          ? 'bg-[var(--accent-soft)] text-[var(--accent-hover)] dark:text-[#34D399] border-[rgba(var(--accent-rgb),0.28)]'
+                          : 'bg-[var(--warning-soft)] text-[var(--warning)] border-[rgba(var(--warning-rgb),0.36)] hover:bg-[rgba(var(--warning-rgb),0.22)]'
                       }`}
                     >
                       <span>{institutionalVerified ? 'Predictor approved' : 'Approve predictor'}</span>
@@ -416,8 +512,8 @@ export default function AdminConsole() {
                       disabled={Boolean(p.is_admin)}
                       className={`inline-flex items-center gap-1 text-[11px] font-mono px-2.5 py-1 rounded border transition-colors ${
                         staffVerified
-                          ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                          : 'bg-white text-neutral-700 border-neutral-300 hover:bg-neutral-50'
+                          ? 'bg-[var(--accent-soft)] text-[var(--accent-hover)] dark:text-[#34D399] border-[rgba(var(--accent-rgb),0.28)]'
+                          : 'bg-[var(--surface)] text-[var(--text-muted)] border-[var(--border-strong)] hover:bg-[var(--surface-muted)]'
                       }`}
                     >
                       <ShieldCheck className="w-3 h-3" />
@@ -426,8 +522,8 @@ export default function AdminConsole() {
                     <span
                       className={`px-2 py-0.5 rounded text-[11px] font-mono ${
                         isSub
-                          ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
-                          : 'bg-neutral-100 text-neutral-600'
+                          ? 'bg-[var(--accent-soft)] text-[var(--accent-hover)] dark:text-[#34D399] border border-[rgba(var(--accent-rgb),0.28)]'
+                          : 'bg-[var(--surface-muted)] text-[var(--text-muted)]'
                       }`}
                     >
                       {isSub ? 'Subscribed' : 'Free'}
@@ -437,8 +533,8 @@ export default function AdminConsole() {
                       onClick={() => toggleAdminRole(p.id, p.is_admin)}
                       className={`text-[11px] font-mono px-2.5 py-1 rounded border transition-colors ${
                         p.is_admin
-                          ? 'bg-neutral-900 text-neutral-50 border-neutral-900'
-                          : 'bg-white text-neutral-700 border-neutral-300 hover:bg-neutral-50'
+                          ? 'bg-[#1F3D2B] text-neutral-50 border-[#1F3D2B] dark:bg-[var(--accent)] dark:border-[var(--accent)]'
+                          : 'bg-[var(--surface)] text-[var(--text-muted)] border-[var(--border-strong)] hover:bg-[var(--surface-muted)]'
                       }`}
                     >
                       {p.is_admin ? 'Revoke admin' : 'Make admin'}
@@ -480,30 +576,30 @@ export default function AdminConsole() {
         </form>
 
         {keys === null ? (
-          <p className="text-xs font-mono text-neutral-600">Loading keys…</p>
+          <p className="text-xs font-mono text-[var(--text-muted)]">Loading keys…</p>
         ) : (
-          <div className="field-card divide-y divide-neutral-200 overflow-x-auto">
+          <div className="field-card divide-y divide-[var(--border)] overflow-x-auto">
             {keys.map((k) => (
               <div
                 key={k.id}
                 className="flex items-center justify-between gap-4 p-3 text-xs min-w-[500px]"
               >
                 <div className="flex items-center gap-2.5">
-                  <span className="font-mono font-semibold text-neutral-950 bg-neutral-100 px-2 py-0.5 rounded border border-neutral-200 tabular-nums">
+                  <span className="font-mono font-semibold text-[var(--text)] bg-[var(--surface-muted)] px-2 py-0.5 rounded border border-[var(--border)] tabular-nums">
                     {k.code}
                   </span>
                   <span
                     className={`text-[11px] font-mono px-1.5 py-0.5 rounded font-medium uppercase ${
                       k.is_used
-                        ? 'bg-neutral-100 text-neutral-600'
-                        : 'bg-emerald-50 text-emerald-800 border border-emerald-200'
+                        ? 'bg-[var(--surface-muted)] text-[var(--text-muted)]'
+                        : 'bg-[var(--accent-soft)] text-[var(--accent-hover)] dark:text-[#34D399] border border-[rgba(var(--accent-rgb),0.28)]'
                     }`}
                   >
                     {k.is_used ? 'Used' : 'Unused'}
                   </span>
                 </div>
-                <span className="text-neutral-600 font-mono tabular-nums">{k.duration_days} days</span>
-                <span className="text-neutral-500 truncate max-w-xs">{k.note}</span>
+                <span className="text-[var(--text-muted)] font-mono tabular-nums">{k.duration_days} days</span>
+                <span className="text-[var(--text-subtle)] truncate max-w-xs">{k.note}</span>
               </div>
             ))}
           </div>
@@ -512,20 +608,20 @@ export default function AdminConsole() {
 
       {payments && payments.length > 0 && (
         <Section title="Payment records" icon={CheckCircle}>
-          <div className="field-card divide-y divide-neutral-200 overflow-x-auto">
+          <div className="field-card divide-y divide-[var(--border)] overflow-x-auto">
             {payments.map((pay) => (
               <div
                 key={pay.id}
                 className="flex items-center justify-between gap-4 p-3 text-xs min-w-[500px]"
               >
                 <div>
-                  <span className="font-semibold text-neutral-950">{pay.user_email || pay.userEmail || 'User'}</span>
-                  <span className="text-neutral-500 font-mono tabular-nums ml-2">
+                  <span className="font-semibold text-[var(--text)]">{pay.user_email || pay.userEmail || 'User'}</span>
+                  <span className="text-[var(--text-subtle)] font-mono tabular-nums ml-2">
                     {pay.reference || pay.id} · {pay.amount || (pay.amount_zmw ? `ZMW ${pay.amount_zmw}` : '')}
                   </span>
                 </div>
                 <div className="flex items-center gap-3">
-                  <span className="font-mono uppercase text-[11px] px-2 py-0.5 rounded bg-neutral-100 text-neutral-700">
+                  <span className="font-mono uppercase text-[11px] px-2 py-0.5 rounded bg-[var(--surface-muted)] text-[var(--text-muted)]">
                     {pay.status || 'pending'}
                   </span>
                   {pay.status !== 'confirmed' && pay.status !== 'completed' && (
@@ -546,28 +642,28 @@ export default function AdminConsole() {
 
       <Section title="All support tickets" icon={Clock}>
         {threads === null ? (
-          <p className="text-xs font-mono text-neutral-600">Loading tickets…</p>
+          <p className="text-xs font-mono text-[var(--text-muted)]">Loading tickets…</p>
         ) : threads.length === 0 ? (
-          <p className="text-xs text-neutral-600">No support tickets.</p>
+          <p className="text-xs text-[var(--text-muted)]">No support tickets.</p>
         ) : (
-          <div className="field-card divide-y divide-neutral-200">
+          <div className="field-card divide-y divide-[var(--border)]">
             {threads.map((t) => (
               <Link
                 key={t.id}
                 to={`/support/${t.id}`}
-                className="flex items-center justify-between p-3.5 text-xs hover:bg-neutral-50 transition-colors"
+                className="flex items-center justify-between p-3.5 text-xs hover:bg-[var(--surface-muted)] transition-colors"
               >
                 <div>
-                  <span className="font-semibold text-neutral-950">{t.subject}</span>
-                  <span className="text-neutral-500 ml-2">
+                  <span className="font-semibold text-[var(--text)]">{t.subject}</span>
+                  <span className="text-[var(--text-subtle)] ml-2">
                     by {t.user_email || 'User'} · {t.category}
                   </span>
                 </div>
                 <span
                   className={`text-[11px] font-mono uppercase px-2 py-0.5 rounded ${
                     t.status === 'open'
-                      ? 'bg-emerald-50 text-emerald-800 border border-emerald-200 font-medium'
-                      : 'bg-neutral-100 text-neutral-600'
+                      ? 'bg-[var(--accent-soft)] text-[var(--accent-hover)] dark:text-[#34D399] border border-[rgba(var(--accent-rgb),0.28)] font-medium'
+                      : 'bg-[var(--surface-muted)] text-[var(--text-muted)]'
                   }`}
                 >
                   {t.status}

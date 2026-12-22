@@ -1,6 +1,6 @@
 import React, { useState } from 'react'
 import { Download, Smartphone, WifiOff, X } from 'lucide-react'
-import { usePWAInstall, useOnlineStatus } from '../hooks/usePWAInstall.js'
+import { usePWAInstall, useConnectionStatus } from '../hooks/usePWAInstall.js'
 
 export function PWAInstallButton({ compact = false }) {
   const { isInstallable, isInstalled, isIOS, install } = usePWAInstall()
@@ -84,16 +84,18 @@ export function PWAInstallButton({ compact = false }) {
 }
 
 export function OfflineIndicator() {
-  const isOnline = useOnlineStatus()
+  const { isOnline } = useConnectionStatus()
+
   if (isOnline) return null
 
   return (
     <div
       role="status"
-      className="fixed bottom-4 left-4 z-50 flex items-center gap-2 rounded-lg bg-[var(--warning)] text-white px-3.5 py-2 text-xs font-medium shadow-md"
+      aria-live="polite"
+      className="fixed bottom-4 left-4 z-50 flex items-center gap-2 rounded-sm bg-[#1F3D2B] text-[#EDE6DB] dark:bg-[#EDE6DB] dark:text-[#132319] px-3.5 py-2 text-xs font-medium shadow-md"
     >
-      <WifiOff className="w-4 h-4 shrink-0" />
-      <span>Offline Mode — Local Chatbot &amp; 2,843 Cached Clinics Active</span>
+      <WifiOff className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+      <span>Offline — cached care tools active</span>
     </div>
   )
 }

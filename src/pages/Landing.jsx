@@ -1,197 +1,147 @@
 import React from 'react'
 import { Link } from 'react-router-dom'
 import { ArrowRight } from 'lucide-react'
-import { useAuth } from '../lib/AuthContext.jsx'
 import { useLanguage } from '../lib/i18n.jsx'
 import { ResilientImage } from '../components/ResilientImage.jsx'
 import { HEALTH_MEDIA_ASSETS } from '../lib/publicHealthMedia.js'
 import { RevealBlock } from '../components/MotionPrimitives.jsx'
-
-const CORE_SERVICES = [
-  {
-    num: '01',
-    title: 'Clinical Health Chatbot',
-    description:
-      'Organize symptoms, classify blood pressure readings, and check malaria warning signs offline with the built-in local guide.',
-    to: '/doctor',
-    cta: 'Start consultation',
-  },
-  {
-    num: '02',
-    title: 'Triage, Vitals & First Aid',
-    description:
-      'Run structured severity checks, track blood pressure and BMI trends, calculate pediatric ORS, and manage dose reminders.',
-    to: '/services',
-    cta: 'Open health services',
-  },
-  {
-    num: '03',
-    title: 'Zambian Hospitals Directory',
-    description:
-      'Search 2,843 hospitals, clinics, and partner pharmacies across all 10 provinces offline with 24/7 emergency contacts.',
-    to: '/hospitals',
-    cta: 'Find a facility',
-  },
-  {
-    num: '04',
-    title: 'Natural Remedies Checker',
-    description:
-      'Verify herbal preparation guidance, pregnancy cautions, and potential interactions with common prescription medicines.',
-    to: '/remedies',
-    cta: 'Check remedies',
-  },
-]
+import heroEditorialImg from '../assets/images/sentinel_editorial_hero_1797912575273.jpg'
 
 export default function Landing() {
-  const { user } = useAuth()
   const { t } = useLanguage()
 
+  const services = [
+    { num: '01', title: t('svc_01_title'), to: '/doctor' },
+    { num: '02', title: t('svc_02_title'), to: '/services' },
+    { num: '03', title: t('svc_03_title'), to: '/hospitals' },
+    { num: '04', title: t('svc_04_title'), to: '/remedies' },
+    { num: '05', title: 'Outbreak Alerts & Health Articles', to: '/bulletins' },
+  ]
+
   return (
-    <div className="space-y-12 md:space-y-16 pb-16">
-      {/* HERO */}
-      <section className="relative overflow-hidden bg-[#0B1310] text-white py-16 lg:py-24">
-        <div className="absolute inset-0 z-0 overflow-hidden" aria-hidden="true">
-          <img
-            src="/assets/aistudio/hero_health_bg.jpg"
-            alt="Healthcare background"
-            className="w-full h-full object-cover object-center opacity-70"
-          />
-          <div className="absolute inset-0 bg-gradient-to-r from-[#0B1310]/95 via-[#0B1310]/80 to-[#0B1310]/45" />
-        </div>
+    <div className="bg-[var(--bg)] text-[var(--text)]">
+      {/* FULL-BLEED EDITORIAL HERO */}
+      <section className="relative overflow-hidden border-b border-[var(--border)] min-h-[min(860px,100svh)] flex items-center">
+        <img
+          src={heroEditorialImg}
+          alt="Sunlit architectural clinic courtyard in Zambia with a physician in a linen coat"
+          className="absolute inset-0 w-full h-full object-cover object-[72%_70%] sm:object-[64%_68%] lg:object-[50%_62%]"
+        />
 
-        <div className="relative max-w-[1160px] mx-auto px-4 sm:px-6">
-          <RevealBlock className="max-w-2xl space-y-6">
-            <p className="text-xs font-mono text-emerald-300">
-              Zambian E-Health · Offline Clinical Companion
-            </p>
+        <div
+          aria-hidden="true"
+          className="absolute inset-0 pointer-events-none bg-gradient-to-r from-[#EDE6DB]/90 via-[#EDE6DB]/60 to-[#EDE6DB]/10 dark:from-[#132319]/95 dark:via-[#132319]/70 dark:to-[#132319]/20"
+        />
+        <div
+          aria-hidden="true"
+          className="absolute inset-x-0 top-0 h-32 pointer-events-none bg-gradient-to-b from-[#EDE6DB]/75 via-[#EDE6DB]/30 to-transparent dark:from-[#132319]/80 dark:via-[#132319]/40 dark:to-transparent"
+        />
+        <div
+          aria-hidden="true"
+          className="absolute inset-x-0 bottom-0 h-24 pointer-events-none bg-gradient-to-t from-[#EDE6DB]/50 to-transparent dark:from-[#132319]/50 dark:to-transparent"
+        />
 
-            <h1 className="font-display text-3xl sm:text-5xl font-bold tracking-tight leading-[1.1] text-white [text-wrap:balance]">
-              {t('hero_title')}
+        <div className="relative z-10 w-full max-w-[1440px] mx-auto px-6 sm:px-10 lg:px-16 pt-28 pb-16 lg:pt-32 lg:pb-24">
+          <RevealBlock className="max-w-2xl space-y-8">
+            <h1 className="font-display font-normal uppercase text-[var(--text)] text-[clamp(3.4rem,8.4vw,8rem)] leading-[0.88] tracking-[-0.03em] select-none">
+              Sentinel
             </h1>
 
-            <p className="text-neutral-300 text-base sm:text-lg leading-relaxed max-w-prose font-body">
-              {t('hero_subtitle')}
+            <p className="font-display text-lg sm:text-xl leading-[1.45] text-[var(--text)] max-w-[32ch]">
+              Clinical clarity. Verified clinics. Calm, accessible care across Zambia.
             </p>
 
-            <div className="flex flex-wrap items-center gap-5 pt-2">
+            <div className="flex flex-wrap items-center gap-6 pt-1">
               <Link
                 to="/doctor"
-                className="btn-primary !bg-emerald-600 hover:!bg-emerald-500 !border-emerald-600 text-sm py-2.5 px-5"
+                className="btn-editorial !bg-[#EDE6DB]/50 dark:!bg-[#132319]/50 backdrop-blur-[2px] !border-[#1F3D2B]/40 dark:!border-[#EDE6DB]/40 hover:!bg-[#1F3D2B] hover:!text-[#EDE6DB] hover:!border-[#1F3D2B] dark:hover:!bg-[#C9A227] dark:hover:!text-[#132319] dark:hover:!border-[#C9A227]"
               >
-                <span>{t('cta_doctor')}</span>
-                <ArrowRight className="w-4 h-4" />
+                <span>Explore Care</span>
+                <ArrowRight className="w-4 h-4" strokeWidth={1.5} />
               </Link>
               <Link
                 to="/hospitals"
-                className="text-sm font-medium text-neutral-200 hover:text-white inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
+                className="text-xs font-medium tracking-[0.08em] uppercase text-[var(--text)] hover:text-[var(--accent-text)] inline-flex items-center gap-2 transition-colors whitespace-nowrap"
               >
                 <span>{t('cta_hospitals')}</span>
-                <ArrowRight className="w-3.5 h-3.5" />
+                <ArrowRight className="w-3.5 h-3.5" strokeWidth={1.5} />
               </Link>
             </div>
           </RevealBlock>
         </div>
       </section>
 
-      {/* QUIET READINESS & EMERGENCY STRIP */}
-      <section className="max-w-[1160px] mx-auto px-4 sm:px-6 -mt-6">
-        <div className="health-card grid md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-[var(--border)]">
-          <div className="p-5 sm:p-6 space-y-1">
-            <div className="text-xs font-semibold text-[var(--text)]">
-              {t('ors_title')}
-            </div>
-            <p className="text-xs sm:text-sm text-[var(--text-muted)] leading-relaxed">
-              {t('ors_note')}
-            </p>
-          </div>
-          <div className="p-5 sm:p-6 space-y-1">
-            <div className="text-xs font-semibold text-[var(--danger)]">
-              Emergency escalation
-            </div>
-            <p className="text-xs sm:text-sm text-[var(--text-muted)] leading-relaxed">
-              {t('emergency_banner')}
-            </p>
-          </div>
-        </div>
-      </section>
-
-      {/* CORE E-HEALTH SERVICES */}
-      <section className="max-w-[1160px] mx-auto px-4 sm:px-6 space-y-6">
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 pb-4 border-b border-[var(--border)]">
-          <div>
-            <h2 className="font-display text-2xl font-bold tracking-tight text-[var(--text)]">
-              Care tools &amp; directories
-            </h2>
-            <p className="text-sm text-[var(--text-muted)] mt-1">
-              Focused workflows for daily care, safe dosing, and local facility navigation.
-            </p>
-          </div>
-          <Link
-            to="/profile"
-            className="text-xs font-medium text-[var(--accent)] hover:underline inline-flex items-center gap-1 whitespace-nowrap shrink-0"
-          >
-            <span>{user ? 'Open family health vault' : 'Sign in for family records'}</span>
-            <ArrowRight className="w-3.5 h-3.5" />
-          </Link>
-        </div>
-
-        <div className="grid sm:grid-cols-2 gap-4">
-          {CORE_SERVICES.map((item) => (
+      {/* MINIMAL CARE INDEX */}
+      <section className="max-w-[1280px] mx-auto px-6 sm:px-10 lg:px-16 py-20 md:py-28">
+        <div className="border-t border-[var(--border)]">
+          {services.map((item) => (
             <Link
               key={item.to}
               to={item.to}
-              data-interactive="true"
-              className="health-card p-6 flex flex-col justify-between gap-5 group"
+              className="group flex items-center justify-between gap-6 py-7 md:py-9 border-b border-[var(--border)] transition-colors"
             >
-              <div className="space-y-2">
-                <div className="text-xs font-mono text-[var(--text-subtle)]">{item.num}</div>
-                <h3 className="font-display font-bold text-lg text-[var(--text)]">
+              <div className="flex items-baseline gap-6 sm:gap-10 min-w-0">
+                <span className="text-xs font-mono text-[var(--accent-text)] tabular-nums shrink-0">
+                  {item.num}
+                </span>
+                <h2 className="font-display text-xl sm:text-3xl md:text-4xl font-normal tracking-tight text-[var(--text)] group-hover:text-[var(--accent-text)] transition-colors [text-wrap:balance]">
                   {item.title}
-                </h3>
-                <p className="text-sm text-[var(--text-muted)] leading-relaxed max-w-prose">
-                  {item.description}
-                </p>
+                </h2>
               </div>
-              <span className="text-xs font-semibold text-[var(--accent)] inline-flex items-center gap-1.5 group-hover:gap-2 transition-all">
-                <span>{item.cta}</span>
-                <ArrowRight className="w-3.5 h-3.5" />
-              </span>
+              <ArrowRight
+                className="w-5 h-5 text-[var(--text-subtle)] group-hover:text-[var(--accent-text)] group-hover:translate-x-1 transition-all shrink-0"
+                strokeWidth={1.25}
+              />
             </Link>
           ))}
         </div>
       </section>
 
-      {/* PUBLIC HEALTH MEDIA */}
-      <section className="max-w-[1160px] mx-auto px-4 sm:px-6">
-        <div className="health-card p-6 md:p-8 grid md:grid-cols-12 gap-6 items-center">
-          <div className="md:col-span-5">
+      {/* QUIET EDITORIAL FEATURE — INSTITUTIONS & MEDIA */}
+      <section className="max-w-[1280px] mx-auto px-6 sm:px-10 lg:px-16 pb-20 md:pb-28">
+        <div className="grid md:grid-cols-12 gap-10 lg:gap-16 items-center">
+          <div className="md:col-span-6">
             <ResilientImage
               src={HEALTH_MEDIA_ASSETS.outreach.src}
               alt={HEALTH_MEDIA_ASSETS.outreach.alt}
-              aspectClass="aspect-video"
-              figureLabel="Fig. 1"
-              sourceNote={HEALTH_MEDIA_ASSETS.outreach.sourceNote}
+              aspectClass="aspect-[4/3]"
             />
           </div>
-          <div className="md:col-span-7 space-y-3">
-            <p className="text-xs font-mono text-[var(--text-subtle)]">
-              IEC posters · Ministry of Health Zambia &amp; ZNPHI
-            </p>
-            <h2 className="font-display text-xl sm:text-2xl font-bold tracking-tight text-[var(--text)]">
-              Public health media &amp; educational archives
+          <div className="md:col-span-6 space-y-6">
+            <h2 className="font-display text-3xl sm:text-4xl font-normal tracking-tight text-[var(--text)] [text-wrap:balance]">
+              Public health &amp; institutional modeling
             </h2>
-            <p className="text-sm text-[var(--text-muted)] leading-relaxed max-w-prose">
-              Browse Bemba, Nyanja, and Tonga health posters and outreach visuals for households and
-              district clinics.
+            <p className="text-sm sm:text-base text-[var(--text-muted)] leading-relaxed max-w-[42ch]">
+              Access district outbreak forecasting tools and Zambian outreach archives.
             </p>
-            <div className="pt-1">
-              <Link to="/media" className="btn-secondary text-xs">
-                Browse media gallery
+            <div className="pt-1 flex flex-wrap items-center gap-6">
+              <Link to="/institutions" className="btn-editorial">
+                <span>Institutions</span>
+                <ArrowRight className="w-4 h-4" strokeWidth={1.5} />
+              </Link>
+              <Link
+                to="/media"
+                className="text-xs font-medium tracking-[0.08em] uppercase text-[var(--text)] hover:text-[var(--accent-text)] inline-flex items-center gap-2 transition-colors whitespace-nowrap"
+              >
+                <span>Media gallery</span>
+                <ArrowRight className="w-3.5 h-3.5" strokeWidth={1.5} />
               </Link>
             </div>
           </div>
         </div>
       </section>
+
+      {/* SINGLE-LINE EMERGENCY NOTICE */}
+      <div className="border-t border-[var(--border)]">
+        <div className="max-w-[1280px] mx-auto px-6 sm:px-10 lg:px-16 py-6 text-center">
+          <p className="text-xs text-[var(--text-muted)] leading-relaxed">
+            <span className="font-medium uppercase tracking-[0.08em] text-[var(--danger)] mr-2">
+              Emergency
+            </span>
+            Call 991 / 992 / 112 or visit the nearest hospital immediately.
+          </p>
+        </div>
+      </div>
     </div>
   )
 }

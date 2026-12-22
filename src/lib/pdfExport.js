@@ -43,7 +43,7 @@ export function exportSitRepPdf({
 
   // Simulation Section
   if (simulation) {
-    addLine('1. Active SEIRD Outbreak Projection', { size: 12, bold: true, gap: 4 })
+    addLine('1. Active Outbreak Forecast Projection', { size: 12, bold: true, gap: 4 })
     addLine(
       `Location: ${simulation.location} | Disease: ${simulation.disease} | Population N: ${Number(
         simulation.population
@@ -118,6 +118,8 @@ export function exportVisitSummaryPdf({
   triage = [],
   meds = [],
   vaultCount = 0,
+  qrDataUrl = null,
+  qrMode = 'url',
 }) {
   const doc = new jsPDF({ unit: 'pt', format: 'a4' })
   let y = 48
@@ -145,7 +147,7 @@ export function exportVisitSummaryPdf({
   addLine('SENTINEL — PATIENT CLINIC VISIT SUMMARY', {
     size: 14,
     bold: true,
-    color: [4, 120, 87],
+    color: [31, 61, 43],
     gap: 2,
   })
   addLine(`Printed: ${new Date().toLocaleString()}`, {
@@ -199,8 +201,123 @@ export function exportVisitSummaryPdf({
   addLine(`Attached Prescription / Lab Vault Records on Device: ${vaultCount}`, {
     size: 9,
     color: [74, 88, 82],
-    gap: 6,
+    gap: 10,
   })
+
+  if (qrDataUrl) {
+    if (y > 650) {
+      doc.addPage()
+      y = 48
+    }
+    try {
+      doc.setDrawColor(220, 227, 223)
+      doc.roundedRect(margin, y, maxWidth, 108, 6, 6)
+      doc.addImage(qrDataUrl, 'PNG', margin + 12, y + 10, 88, 88)
+      doc.setFont('helvetica', 'bold')
+      doc.setFontSize(10)
+      doc.setTextColor(31, 61, 43)
+      doc.text(
+        qrMode === 'url' ? 'Clinic Scan Webpage Link (QR)' : 'Offline Clinic Scan Summary (QR)',
+        margin + 114,
+        y + 32
+      )
+      doc.setFont('helvetica', 'normal')
+      doc.setFontSize(8.5)
+      doc.setTextColor(74, 88, 82)
+      const qrNote = doc.splitTextToSize(
+        qrMode === 'url'
+          ? 'Scanning online opens the Sentinel clinic summary webpage with vitals, allergies, and active medications.'
+          : 'Contains concise offline patient name, blood group, allergies, latest blood pressure reading, and active medications as plain text.',
+        maxWidth - 130
+      )
+      doc.text(qrNote, margin + 114, y + 48)
+    } catch {
+      // ignore QR draw failure if malformed image
+    }
+  }
 
   doc.save(`Sentinel_Visit_Summary_${(member?.name || 'Patient').replace(/\s+/g, '_')}.pdf`)
 }
+
+export function exportScenarioComparisonPdf({
+  baseline,
+  intervention,
+  author = 'Public Health Officer',
+  baselineLabel = 'Baseline (No added intervention)',
+  interventionLabel = 'Intervention Scenario',
+}) {
+  if (!baseline || !intervention) return
+  const doc = new jsPDF({ unit: 'pt', format: 'a4' })
+  let y = 48
+  const pageWidth = doc.internal.pageSize.getWidth()
+  const margin = 44
+  const maxWidth = pageWidth - margin * 2
+
+  const addLine = (text, opts = {}) => {
+    const { size = 10, bold = false, color = [15, 23, 20], gap = 6 } = opts
+    doc.setFont('helvetica', bold ? 'bold' : 'normal')
+    doc.setFontSize(size)
+    doc.setTextColor(...color)
+    const lines = doc.splitTextToSize(String(text), maxWidth)
+    lines.forEach((line) => {
+      if (y > 780) {
+        doc.addPage()
+        y = 48
+      }
+      doc.text(line, margin, y)
+      y += size * 1.35
+    })
+    y += gap
+  }
+
+  addLine('SENTINEL — OUTBREAK SCENARIO COMPARISON BRIEF', {
+    size: 14,
+    bold: true,
+    color: [4, 120, 87],
+    gap: 2,
+  })
+  addLine(`Generated: ${new Date().toLocaleString()} · Prepared by: ${author}`, {
+    size: 9,
+    color: [74, 88, 82],
+    gap: 12,
+  })
+
+  addLine(`Location: ${baseline.location} | Disease: ${baseline.disease} | Population: ${Number(baseline.population).toLocaleString()}`, {
+    size: 10,
+    bold: true,
+    gap: 10,
+  })
+
+  const peakDiff = Math.round(baseline.peak_infected - intervention.peak_infected)
+  const peakPct = baseline.peak_infected > 0 ? ((peakDiff / baseline.peak_infected) * 100).toFixed(1) : '0.0'
+  const deathDiff = Math.round(baseline.total_deaths - intervention.total_deaths)
+  const bedA = Math.round(baseline.peak_infected * 0.08)
+  const bedB = Math.round(intervention.peak_infected * 0.08)
+
+  addLine('1. Side-by-Side Projection Summary', { size: 12, bold: true, gap: 4 })
+  addLine(`• ${baselineLabel}`, { size: 10, bold: true, gap: 1 })
+  addLine(
+    `  R0: ${Number(baseline.r0).toFixed(2)} | Peak Active: ${Math.round(baseline.peak_infected).toLocaleString()} (Day ${baseline.peak_day}) | Est. Acute Beds: ${bedA.toLocaleString()} | Total Infected: ${Math.round(baseline.total_infected).toLocaleString()} | Fatalities: ${Math.round(baseline.total_deaths).toLocaleString()}`,
+    { size: 9.5, gap: 6 }
+  )
+
+  addLine(`• ${interventionLabel}`, { size: 10, bold: true, gap: 1 })
+  addLine(
+    `  R0: ${Number(intervention.r0).toFixed(2)} | Peak Active: ${Math.round(intervention.peak_infected).toLocaleString()} (Day ${intervention.peak_day}) | Est. Acute Beds: ${bedB.toLocaleString()} | Total Infected: ${Math.round(intervention.total_infected).toLocaleString()} | Fatalities: ${Math.round(intervention.total_deaths).toLocaleString()}`,
+    { size: 9.5, gap: 10 }
+  )
+
+  addLine('2. Projected Impact Delta (Baseline vs Intervention)', { size: 12, bold: true, gap: 4 })
+  addLine(`• Peak active case reduction: ${peakDiff.toLocaleString()} cases (${peakPct}%)`, { size: 10, gap: 2 })
+  addLine(`• Estimated acute bed demand reduction (8% assumption): ${(bedA - bedB).toLocaleString()} beds`, { size: 10, gap: 2 })
+  addLine(`• Projected lives saved / fatalities averted: ${deathDiff.toLocaleString()}`, { size: 10, gap: 10 })
+
+  addLine('Note: Projections are produced by Sentinel\'s adaptive predictive epidemiological model for planning and readiness comparisons. Pair estimates with verified district surveillance data.', {
+    size: 8.5,
+    color: [74, 88, 82],
+    gap: 4,
+  })
+
+  doc.save(`Sentinel_Scenario_Brief_${new Date().toISOString().slice(0, 10)}.pdf`)
+}
+

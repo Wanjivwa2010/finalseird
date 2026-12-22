@@ -238,59 +238,59 @@ export default function StaffSignup() {
 
     return (
       <div className="max-w-2xl mx-auto px-4 sm:px-6 py-12">
-        <div className="health-card p-6 sm:p-8 space-y-6 border-amber-200 bg-amber-50/40">
+        <div className="health-card p-6 sm:p-8 space-y-6 border-[rgba(var(--warning-rgb),0.28)] bg-[var(--warning-soft)]">
           <div className="flex items-start gap-4">
-            <div className="w-12 h-12 rounded-2xl bg-amber-500 text-white flex items-center justify-center shrink-0 shadow-sm">
+            <div className="w-12 h-12 rounded-md bg-amber-500 text-white flex items-center justify-center shrink-0 shadow-sm">
               <ShieldCheck className="w-6 h-6" />
             </div>
             <div>
               <span className="status-badge status-badge--warning">
                 Status: Pending Administrator Approval
               </span>
-              <h1 className="font-display font-bold text-2xl text-neutral-950 mt-1">
+              <h1 className="font-display font-normal text-2xl text-[var(--text)] mt-1">
                 Clinical Staff Registration Received
               </h1>
-              <p className="text-xs sm:text-sm text-neutral-600 mt-1 leading-relaxed">
+              <p className="text-xs sm:text-sm text-[var(--text-muted)] mt-1 leading-relaxed">
                 Thank you for registering. Your hospital affiliation and medical council license have
                 been submitted to the Sentinel Administrator (<strong>wanjivwasiwale@gmail.com</strong>).
               </p>
             </div>
           </div>
 
-          <div className="p-4 rounded-xl bg-white border border-neutral-200 space-y-3 text-xs">
-            <h2 className="font-display font-bold text-sm text-neutral-900 border-b border-neutral-100 pb-2">
+          <div className="p-4 rounded bg-[var(--surface)] border border-[var(--border)] space-y-3 text-xs">
+            <h2 className="font-display font-normal text-sm text-[var(--text)] border-b border-[var(--border)] pb-2">
               Registration Summary
             </h2>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <span className="text-neutral-500 font-mono text-[11px] block">Full Name</span>
-                <span className="font-semibold text-neutral-900">{displayData.name}</span>
+                <span className="text-[var(--text-subtle)] font-mono text-[11px] block">Full Name</span>
+                <span className="font-semibold text-[var(--text)]">{displayData.name}</span>
               </div>
               <div>
-                <span className="text-neutral-500 font-mono text-[11px] block">Email</span>
-                <span className="font-semibold text-neutral-900">{displayData.email}</span>
+                <span className="text-[var(--text-subtle)] font-mono text-[11px] block">Email</span>
+                <span className="font-semibold text-[var(--text)]">{displayData.email}</span>
               </div>
               <div>
-                <span className="text-neutral-500 font-mono text-[11px] block">Affiliated Facility</span>
-                <span className="font-semibold text-neutral-900">{displayData.hospital}</span>
+                <span className="text-[var(--text-subtle)] font-mono text-[11px] block">Affiliated Facility</span>
+                <span className="font-semibold text-[var(--text)]">{displayData.hospital}</span>
               </div>
               <div>
-                <span className="text-neutral-500 font-mono text-[11px] block">Province</span>
-                <span className="font-semibold text-neutral-900">{displayData.province} Province</span>
+                <span className="text-[var(--text-subtle)] font-mono text-[11px] block">Province</span>
+                <span className="font-semibold text-[var(--text)]">{displayData.province} Province</span>
               </div>
               <div>
-                <span className="text-neutral-500 font-mono text-[11px] block">Cadre / Title</span>
-                <span className="font-semibold text-neutral-900">{displayData.cadre}</span>
+                <span className="text-[var(--text-subtle)] font-mono text-[11px] block">Cadre / Title</span>
+                <span className="font-semibold text-[var(--text)]">{displayData.cadre}</span>
               </div>
               <div>
-                <span className="text-neutral-500 font-mono text-[11px] block">Medical License / Council ID</span>
-                <span className="font-semibold text-neutral-900 font-mono">{displayData.license}</span>
+                <span className="text-[var(--text-subtle)] font-mono text-[11px] block">Medical License / Council ID</span>
+                <span className="font-semibold text-[var(--text)] font-mono">{displayData.license}</span>
               </div>
             </div>
           </div>
 
-          <div className="p-3.5 rounded-xl bg-neutral-100 border border-neutral-200 text-xs text-neutral-600 space-y-1">
-            <p className="font-semibold text-neutral-800">What happens next?</p>
+          <div className="p-3.5 rounded bg-[var(--surface-muted)] border border-[var(--border)] text-xs text-[var(--text-muted)] space-y-1">
+            <p className="font-semibold text-[var(--text)]">What happens next?</p>
             <p className="leading-relaxed">
               Once the administrator verifies your credentials, your account status will be set to
               verified. You will then have access to submit facility directory updates and respond to
@@ -304,14 +304,14 @@ export default function StaffSignup() {
               <span>Browse Zambian Hospital Directory</span>
             </Link>
             <Link to="/doctor" className="btn-secondary text-xs">
-              <Stethoscope className="w-4 h-4 text-emerald-700" />
+              <Stethoscope className="w-4 h-4 text-[var(--accent-text)]" />
               <span>Explore AI Doctor</span>
             </Link>
             {user && (
               <button
                 type="button"
                 onClick={() => signOut()}
-                className="btn-secondary text-xs !text-neutral-600 hover:!text-neutral-900 ml-auto"
+                className="btn-secondary text-xs !text-[var(--text-muted)] hover:!text-[var(--text)] ml-auto"
               >
                 <LogOut className="w-3.5 h-3.5" />
                 <span>Sign out</span>
@@ -328,15 +328,15 @@ export default function StaffSignup() {
     return (
       <div className="max-w-xl mx-auto px-4 py-16">
         <div className="health-card p-8 space-y-5 text-center">
-          <div className="w-12 h-12 rounded-2xl bg-emerald-700 text-white mx-auto flex items-center justify-center">
+          <div className="w-12 h-12 rounded-md bg-[#1F3D2B] dark:bg-[#C9A227] text-[#EDE6DB] dark:text-[#132319] mx-auto flex items-center justify-center">
             <CheckCircle2 className="w-6 h-6" />
           </div>
           <div>
             <span className="status-badge status-badge--accent">Verified Clinical Staff</span>
-            <h1 className="font-display font-bold text-2xl text-neutral-950 mt-2">
+            <h1 className="font-display font-normal text-2xl text-[var(--text)] mt-2">
               You are already a verified staff member
             </h1>
-            <p className="text-xs sm:text-sm text-neutral-600 mt-2">
+            <p className="text-xs sm:text-sm text-[var(--text-muted)] mt-2">
               Signed in as <strong>{profile?.email || user?.email}</strong>. You already possess verified
               facility staff permissions to edit facility records and respond to patient callbacks.
             </p>
@@ -364,11 +364,11 @@ export default function StaffSignup() {
     <div className="max-w-3xl mx-auto px-4 sm:px-6 py-10 space-y-8">
       {/* Header */}
       <div className="text-center max-w-xl mx-auto space-y-2">
-        <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-mono">
+        <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[var(--accent-soft)] border border-[rgba(var(--accent-rgb),0.28)] text-[var(--accent-hover)] dark:text-[#34D399] text-xs font-mono">
           <Hospital className="w-3.5 h-3.5" />
           <span>Clinical Healthcare Personnel</span>
         </div>
-        <h1 className="font-display font-bold text-3xl sm:text-4xl tracking-tight text-[var(--text)]">
+        <h1 className="font-display font-normal text-3xl sm:text-4xl tracking-tight text-[var(--text)]">
           Clinical Staff Registration
         </h1>
         <p className="text-sm text-[var(--text-muted)] leading-relaxed">
@@ -378,9 +378,9 @@ export default function StaffSignup() {
       </div>
 
       {user && (
-        <div className="p-4 rounded-xl bg-neutral-100 border border-neutral-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
-          <div className="flex items-center gap-2 text-neutral-700">
-            <User className="w-4 h-4 text-emerald-700 shrink-0" />
+        <div className="p-4 rounded bg-[var(--surface-muted)] border border-[var(--border)] flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+          <div className="flex items-center gap-2 text-[var(--text-muted)]">
+            <User className="w-4 h-4 text-[var(--accent-text)] shrink-0" />
             <span>
               Signed in as <strong>{user.email}</strong>. Submitting will apply for staff verification on this account.
             </span>
@@ -388,7 +388,7 @@ export default function StaffSignup() {
           <button
             type="button"
             onClick={() => signOut()}
-            className="text-xs font-medium text-neutral-600 hover:text-neutral-900 underline shrink-0"
+            className="text-xs font-medium text-[var(--text-muted)] hover:text-[var(--text)] underline shrink-0"
           >
             Sign out to create new account
           </button>
@@ -398,11 +398,11 @@ export default function StaffSignup() {
       {/* Main Registration Card */}
       <div className="health-card p-6 sm:p-8 space-y-6">
         <div className="flex items-center gap-3 pb-4 border-b border-[var(--border)]">
-          <div className="w-10 h-10 rounded-xl bg-[var(--accent)] text-white flex items-center justify-center shrink-0">
+          <div className="w-10 h-10 rounded bg-[var(--accent)] text-white flex items-center justify-center shrink-0">
             <FileBadge className="w-5 h-5" />
           </div>
           <div>
-            <h2 className="font-display font-bold text-lg text-[var(--text)]">
+            <h2 className="font-display font-normal text-lg text-[var(--text)]">
               Hospital Affiliation &amp; Medical License
             </h2>
             <p className="text-xs text-[var(--text-muted)]">
@@ -412,7 +412,7 @@ export default function StaffSignup() {
         </div>
 
         {error && (
-          <div className="p-3.5 bg-red-50 border border-red-200 rounded-xl text-xs text-red-700 flex items-start gap-2.5" role="alert">
+          <div className="p-3.5 bg-[var(--danger-soft)] border border-[rgba(var(--danger-rgb),0.28)] rounded text-xs text-[var(--danger)] flex items-start gap-2.5" role="alert">
             <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
             <span>{error}</span>
           </div>
@@ -662,7 +662,7 @@ export default function StaffSignup() {
                 required
                 checked={termsAgreed}
                 onChange={(e) => setTermsAgreed(e.target.checked)}
-                className="accent-emerald-700 mt-0.5"
+                className="accent-[#C9A227] mt-0.5"
               />
               <span className="leading-relaxed">
                 I hereby certify that I am a practicing healthcare professional registered in Zambia,
